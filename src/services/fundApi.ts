@@ -83,11 +83,12 @@ export async function fetchFundDetail(code: string): Promise<FundDetail> {
         detail.holdings = holdings;
         detail.holdingsAsOf = asOf ?? undefined;
       }
-      // 实时行情仅交易时段拉
+      // 实时行情:东方财富接口 7x24 返回,非交易时段返回最近交易日收盘价/涨跌
+      const secids = holdings.map((h) => h.raw);
+      const quotes = await fetchStockQuotes(secids);
+      detail.quotes = quotes;
+      // 盘中估算仅交易时段有意义(非交易时段无当日波动,估算=0无意义)
       if (isTradingHours()) {
-        const secids = holdings.map((h) => h.raw);
-        const quotes = await fetchStockQuotes(secids);
-        detail.quotes = quotes;
         const est = computeEstimate(holdings, quotes, detail.dwjz);
         if (est) detail.estimate = est;
       }
@@ -297,28 +298,26 @@ export async function fetchFundDetails(
       try {
         const detail = await fetchFundDetail(code);
 
-        // 持仓详情(季报,占比+名称): 7x24 可用,详情页始终要展示,
-        // 不受交易时段限制。实时行情(股价/涨跌)才只在交易时段拉。
+        // 持仓详情(季报,占比+名称): 7x24 可用,详情页始终要展示。
+        // 实时行情:东方财富接口 7x24 返回,非交易时段返回最近交易日收盘价。
         if (!detail.isHB && detail.holdings.length >= 0) {
           try {
             const { holdings, asOf } = await fetchHoldings(code);
-            // 用持仓占比 + 名称丰富 holdings(覆盖 pingzhongdata 的纯代码版)
             if (holdings.length > 0) {
               detail.holdings = holdings;
               detail.holdingsAsOf = asOf ?? undefined;
             }
 
-            // 实时行情仅交易时段拉(非交易时段股价不动,省请求)
-            if (trading) {
-              const secids = holdings.map((h) => h.raw);
-              const quotes = await fetchStockQuotes(secids);
-              detail.quotes = quotes;
+            const secids = holdings.map((h) => h.raw);
+            const quotes = await fetchStockQuotes(secids);
+            detail.quotes = quotes;
 
+            // 盘中估算仅交易时段有意义(非交易时段无当日波动,估算无意义)
+            if (trading) {
               const est = computeEstimate(holdings, quotes, detail.dwjz);
               if (est) detail.estimate = est;
             }
           } catch (e) {
-            // 持仓/估算失败不影响主数据,降级为只显示历史净值
             console.warn(`[holdings/estimate] ${code} 失败:`, e);
           }
         }
