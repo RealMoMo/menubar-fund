@@ -647,3 +647,21 @@ button {
   word-break: break-all;
 }
 
+/* 历史净值表(spec: 详情页历史净值表) */
+.nav-table-wrap {
+  max-height: 260px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.nav-table .nav-date {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+/* 滚动表头吸顶,滚动时表头保持可见 */
+.nav-table thead th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  z-index: 1;
+}
+

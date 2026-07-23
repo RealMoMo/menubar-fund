@@ -35,6 +35,8 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
   const [loading, setLoading] = useState(!detail);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("3m");
+  // 历史净值表展示天数(spec: 详情页历史净值表)
+  const [navDays, setNavDays] = useState<number>(30);
 
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInstance = useRef<echarts.ECharts | null>(null);
@@ -278,6 +280,62 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
               </table>
             </div>
           )}
+
+          {/* 历史净值表(spec: 详情页历史净值表) */}
+          <div className="detail-section">
+            <h4>
+              历史净值
+              <span className="holdings-asof">(单位净值)</span>
+            </h4>
+
+            {/* 天数切换 */}
+            <div className="detail-chart-toolbar">
+              {([30, 60, 90] as const).map((d) => (
+                <button
+                  key={d}
+                  className={`range-btn ${navDays === d ? "range-btn-active" : ""}`}
+                  onClick={() => setNavDays(d)}
+                >
+                  近{d}天
+                </button>
+              ))}
+            </div>
+
+            {data.netWorthTrend.length === 0 ? (
+              <div className="empty-hint">暂无净值数据</div>
+            ) : (
+              <div className="nav-table-wrap">
+                <table className="holdings-table nav-table">
+                  <thead>
+                    <tr>
+                      <th className="th-name">日期</th>
+                      <th className="th-num">单位净值</th>
+                      <th className="th-num">日涨跌幅</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...data.netWorthTrend]
+                      .slice(-navDays)
+                      .reverse()
+                      .map((p, i) => {
+                        const tr = trend(p.equityReturn);
+                        return (
+                          <tr key={i}>
+                            <td className="td-name nav-date">
+                              {formatDate(p.x).slice(5)}
+                            </td>
+                            <td className="td-num">{formatNetValue(p.y)}</td>
+                            <td className={`td-num fund-return-${tr}`}>
+                              {formatPercent(p.equityReturn)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
 
           {data.managers.length > 0 && (
             <div className="detail-section">
