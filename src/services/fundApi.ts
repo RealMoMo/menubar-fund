@@ -69,10 +69,33 @@ async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
 
 /**
  * 获取基金详情(净值、走势、持仓、经理)
+ * 持仓详情(季报,占比+名称)7x24 补拉;实时行情仅交易时段补拉。
  */
 export async function fetchFundDetail(code: string): Promise<FundDetail> {
   const text = await fetchText(PINGZHONGDATA_URL(code));
-  return parsePingzhongdata(text, code);
+  const detail = parsePingzhongdata(text, code);
+
+  // 补拉持仓占比+名称(季报接口,7x24 可用)。详情页要展示持仓表。
+  if (!detail.isHB && detail.holdings.length >= 0) {
+    try {
+      const { holdings, asOf } = await fetchHoldings(code);
+      if (holdings.length > 0) {
+        detail.holdings = holdings;
+        detail.holdingsAsOf = asOf ?? undefined;
+      }
+      // 实时行情仅交易时段拉
+      if (isTradingHours()) {
+        const secids = holdings.map((h) => h.raw);
+        const quotes = await fetchStockQuotes(secids);
+        detail.quotes = quotes;
+        const est = computeEstimate(holdings, quotes, detail.dwjz);
+        if (est) detail.estimate = est;
+      }
+    } catch (e) {
+      console.warn(`[fetchFundDetail] ${code} 持仓/行情补拉失败:`, e);
+    }
+  }
+  return detail;
 }
 
 /**
@@ -274,8 +297,9 @@ export async function fetchFundDetails(
       try {
         const detail = await fetchFundDetail(code);
 
-        // 交易时段才尝试估算(非交易时段省请求)
-        if (trading && !detail.isHB && detail.holdings.length >= 0) {
+        // 持仓详情(季报,占比+名称): 7x24 可用,详情页始终要展示,
+        // 不受交易时段限制。实时行情(股价/涨跌)才只在交易时段拉。
+        if (!detail.isHB && detail.holdings.length >= 0) {
           try {
             const { holdings, asOf } = await fetchHoldings(code);
             // 用持仓占比 + 名称丰富 holdings(覆盖 pingzhongdata 的纯代码版)
@@ -284,15 +308,18 @@ export async function fetchFundDetails(
               detail.holdingsAsOf = asOf ?? undefined;
             }
 
-            const secids = holdings.map((h) => h.raw);
-            const quotes = await fetchStockQuotes(secids);
-            detail.quotes = quotes;
+            // 实时行情仅交易时段拉(非交易时段股价不动,省请求)
+            if (trading) {
+              const secids = holdings.map((h) => h.raw);
+              const quotes = await fetchStockQuotes(secids);
+              detail.quotes = quotes;
 
-            const est = computeEstimate(holdings, quotes, detail.dwjz);
-            if (est) detail.estimate = est;
+              const est = computeEstimate(holdings, quotes, detail.dwjz);
+              if (est) detail.estimate = est;
+            }
           } catch (e) {
-            // 估算失败不影响主数据,降级为只显示历史净值
-            console.warn(`[estimate] ${code} 估算失败:`, e);
+            // 持仓/估算失败不影响主数据,降级为只显示历史净值
+            console.warn(`[holdings/estimate] ${code} 失败:`, e);
           }
         }
 
