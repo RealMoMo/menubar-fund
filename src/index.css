@@ -230,6 +230,30 @@ button {
 }
 
 /* ========== 基金列表 ========== */
+/* 功能①:列表排序/搜索工具栏 */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  font-size: 12px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .fund-list {
   flex: 1;
   overflow-y: auto;
@@ -429,6 +453,23 @@ button {
   margin-left: auto;
 }
 
+/* 功能④:基金类型/费率/起购 标签行 */
+.fund-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.meta-tag {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .detail-syl {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -450,6 +491,40 @@ button {
 .syl-value {
   font-size: 12px;
   font-weight: 600;
+}
+
+/* 功能③:区间指标卡(累计收益/最大回撤/区间极值) */
+.detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.metric-card {
+  text-align: center;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  padding: 8px 4px;
+}
+.metric-label {
+  display: block;
+  font-size: 10px;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+.metric-value {
+  font-size: 12px;
+  font-weight: 600;
+}
+.metric-value.metric-sub {
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* 功能②:估算准确度汇总(2 卡,覆盖 detail-metrics 的 3 列) */
+.accuracy-summary {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 8px;
 }
 
 .detail-chart-toolbar {

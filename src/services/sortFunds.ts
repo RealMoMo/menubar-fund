@@ -1,0 +1,54 @@
+// 列表排序/过滤纯函数(功能①)
+// 排序不持久化(临时 UI 态);降序,缺值排末尾;过滤大小写不敏感
+
+import type { FundItem, FundDetail } from "../types/fund";
+
+export type SortBy = "est" | "day" | "year";
+
+/**
+ * 取排序数值。无值返回 -Infinity 排末尾。
+ * @param fund 基金项(文档名,当前实现按 detail 取值;下划线前缀表示本函数暂未读取,
+ *   保留位置参数以匹配 spec 公开签名,便于后续按基金属性扩展排序)
+ * - est: 盘中估算涨幅优先(estimate.estGszl),否则回退日涨幅(equityReturn)
+ * - day: 日涨幅(equityReturn)
+ * - year: 近1年收益(syl1n)
+ */
+export function sortValue(
+  _fund: FundItem,
+  detail: FundDetail | undefined,
+  sortBy: SortBy
+): number {
+  switch (sortBy) {
+    case "est":
+      return detail?.estimate?.estGszl ?? detail?.equityReturn ?? -Infinity;
+    case "day":
+      return detail?.equityReturn ?? -Infinity;
+    case "year":
+      return detail?.syl1n ?? -Infinity;
+  }
+}
+
+/**
+ * 排序(纯函数,不改原数组)。降序,缺值排末尾。
+ */
+export function sortFunds(
+  funds: FundItem[],
+  details: Map<string, FundDetail>,
+  sortBy: SortBy
+): FundItem[] {
+  return [...funds].sort(
+    (a, b) => sortValue(b, details.get(b.code), sortBy) - sortValue(a, details.get(a.code), sortBy)
+  );
+}
+
+/**
+ * 按名称/代码过滤(大小写不敏感)。空 query 返回原数组(不过滤)。
+ */
+export function filterFunds(funds: FundItem[], query: string): FundItem[] {
+  const q = query.trim().toLowerCase();
+  if (q === "") return funds;
+  return funds.filter(
+    (f) =>
+      f.name.toLowerCase().includes(q) || f.code.toLowerCase().includes(q)
+  );
+}

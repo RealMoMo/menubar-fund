@@ -99,6 +99,13 @@ export function parsePingzhongdata(text: string, code: string): FundDetail {
   const isHB = extractScalar(text, "ishb") === "true";
   const sourceRate = safeNumber(extractString(text, "fund_sourceRate"));
   const minsg = safeNumber(extractString(text, "fund_minsg"));
+  // 基金类型:东方财富 pingzhongdata 中无统一字段,尝试多个常见变量名(fundtype/jjlx),
+  // 取不到就 undefined,不强求(详情页会优雅降级不渲染该标签)
+  const type =
+    extractString(text, "fundtype") ??
+    extractString(text, "jjlx") ??
+    extractString(text, "fS_type") ??
+    undefined;
 
   const syl1n = safeNumber(extractString(text, "syl_1n"));
   const syl1y = safeNumber(extractString(text, "syl_1y"));
@@ -142,6 +149,7 @@ export function parsePingzhongdata(text: string, code: string): FundDetail {
     code,
     name,
     isHB,
+    type,
     sourceRate,
     minsg,
     dwjz,
