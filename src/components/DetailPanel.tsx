@@ -184,6 +184,25 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
             <span className="detail-date">{formatDate(data.dwjzDate)}</span>
           </div>
 
+          {/* 功能④:基金类型/费率/起购金额 标签行(三标签全缺则不渲染) */}
+          {(data.type !== undefined ||
+            data.sourceRate !== undefined ||
+            data.minsg !== undefined) && (
+            <div className="fund-meta-tags">
+              {data.type !== undefined && (
+                <span className="meta-tag">{data.type}</span>
+              )}
+              {data.sourceRate !== undefined && (
+                <span className="meta-tag">
+                  费率 {data.sourceRate.toFixed(2)}%
+                </span>
+              )}
+              {data.minsg !== undefined && (
+                <span className="meta-tag">起购 {data.minsg}元</span>
+              )}
+            </div>
+          )}
+
           {data.estimate && (
             <div className={`estimate-bar fund-return-${trend(data.estimate.estGszl)}`}>
               <span className="est-badge">估</span>

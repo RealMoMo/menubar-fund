@@ -429,6 +429,23 @@ button {
   margin-left: auto;
 }
 
+/* 功能④:基金类型/费率/起购 标签行 */
+.fund-meta-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+.meta-tag {
+  font-size: 10px;
+  font-weight: 500;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
 .detail-syl {
   display: grid;
   grid-template-columns: repeat(4, 1fr);

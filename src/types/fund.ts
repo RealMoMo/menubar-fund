@@ -81,6 +81,8 @@ export interface FundDetail {
   name: string;
   /** 是否货币基金 */
   isHB: boolean;
+  /** 基金类型(如"混合型-偏股"/"股票指数")。pingzhongdata 中可能缺失,取不到为 undefined */
+  type?: string;
   /** 原费率 */
   sourceRate?: number;
   /** 起购金额 */
