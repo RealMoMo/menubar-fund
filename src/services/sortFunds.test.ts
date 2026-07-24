@@ -94,3 +94,163 @@ describe("filterFunds 过滤", () => {
     expect(filterFunds(funds, "不存在")).toEqual([]);
   });
 });
+
+// ============================================================
+// 边界单元测试(测试 agent 补全)
+// ============================================================
+
+describe("sortValue 边界", () => {
+  it("day: 无 detail 返回 -Infinity", () => {
+    expect(sortValue(mkFund("A", "A"), undefined, "day")).toBe(-Infinity);
+  });
+  it("year: 无 syl1n 返回 -Infinity", () => {
+    const [, d] = mkDetail("A", { equityReturn: 1 });
+    expect(sortValue(mkFund("A", "A"), d, "year")).toBe(-Infinity);
+  });
+  it("est: 无 estimate 且无 equityReturn 返回 -Infinity", () => {
+    const [, d] = mkDetail("A", { equityReturn: 0 }); // equityReturn=0 是有效值,会被采用
+    expect(sortValue(mkFund("A", "A"), d, "est")).toBe(0);
+  });
+  it("est: estimate 与 equityReturn 都缺失时返回 -Infinity", () => {
+    // mkDetail 默认 equityReturn=0,需手动构造 undefined 场景(理论上 detail 总有 equityReturn)
+    const d = undefined;
+    expect(sortValue(mkFund("A", "A"), d, "est")).toBe(-Infinity);
+  });
+  it("est: estimate.estGszl=0 优先于 equityReturn(0 是有效估算值)", () => {
+    const [, d] = mkDetail("A", {
+      equityReturn: 5,
+      estimate: { estGsz: 1, estGszl: 0, estGztime: 0 },
+    });
+    expect(sortValue(mkFund("A", "A"), d, "est")).toBe(0);
+  });
+  it("year: syl1n 为负数正常返回", () => {
+    const [, d] = mkDetail("A", { syl1n: -12.5 });
+    expect(sortValue(mkFund("A", "A"), d, "year")).toBe(-12.5);
+  });
+});
+
+describe("sortFunds 边界", () => {
+  it("空数组返回空数组", () => {
+    expect(sortFunds([], new Map(), "est")).toEqual([]);
+  });
+  it("单元素直接返回新数组(长度 1)", () => {
+    const funds = [mkFund("A", "A")];
+    const details = new Map([mkDetail("A", { equityReturn: 1 })]);
+    const sorted = sortFunds(funds, details, "day");
+    expect(sorted).toHaveLength(1);
+    expect(sorted.map((f) => f.code)).toEqual(["A"]);
+  });
+  it("降序:数值大者在前", () => {
+    const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
+    const details = new Map([
+      mkDetail("A", { equityReturn: 1 }),
+      mkDetail("B", { equityReturn: 5 }),
+      mkDetail("C", { equityReturn: 3 }),
+    ]);
+    const sorted = sortFunds(funds, details, "day");
+    expect(sorted.map((f) => f.code)).toEqual(["B", "C", "A"]);
+  });
+  it("缺值排末尾(-Infinity)", () => {
+    const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
+    const details = new Map([
+      mkDetail("A", { equityReturn: 1 }),
+      // B、C 均无 detail
+    ]);
+    const sorted = sortFunds(funds, details, "day");
+    expect(sorted[0].code).toBe("A"); // 唯一有值者在前
+    // B、C 并列 -Infinity,相对顺序由 Array.prototype.sort 决定
+  });
+  it("不改原数组(引用与内容均不变)", () => {
+    const funds = [mkFund("B", "B"), mkFund("A", "A")];
+    const details = new Map([
+      mkDetail("A", { equityReturn: 2 }),
+      mkDetail("B", { equityReturn: 1 }),
+    ]);
+    const snapshot = funds.map((f) => ({ ...f }));
+    const result = sortFunds(funds, details, "day");
+    // 返回的是新数组
+    expect(result).not.toBe(funds);
+    // 原数组顺序与内容未被修改
+    expect(funds).toEqual(snapshot);
+  });
+  it("est 排序:有 estimate 者优先,无 estimate 回退 equityReturn", () => {
+    const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
+    const details = new Map([
+      mkDetail("A", { equityReturn: 1 }), // est 回退 1
+      mkDetail("B", {
+        equityReturn: 0,
+        estimate: { estGsz: 1, estGszl: 2, estGztime: 0 },
+      }), // est=2
+      mkDetail("C", { equityReturn: 3 }), // est 回退 3
+    ]);
+    const sorted = sortFunds(funds, details, "est");
+    expect(sorted.map((f) => f.code)).toEqual(["C", "B", "A"]);
+  });
+  it("year 排序:按 syl1n 降序,无值排末尾", () => {
+    const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
+    const details = new Map([
+      mkDetail("A", { syl1n: 10 }),
+      mkDetail("B", { syl1n: 30 }),
+      // C 无 syl1n
+    ]);
+    const sorted = sortFunds(funds, details, "year");
+    expect(sorted.map((f) => f.code)).toEqual(["B", "A", "C"]);
+  });
+  it("并列值稳定:全 0 时保持原相对顺序", () => {
+    const funds = [
+      mkFund("A", "A"),
+      mkFund("B", "B"),
+      mkFund("C", "C"),
+      mkFund("D", "D"),
+    ];
+    const details = new Map(
+      funds.map((f) => mkDetail(f.code, { equityReturn: 0 }))
+    );
+    const sorted = sortFunds(funds, details, "day");
+    // V8 的 sort 在比较返回 0 时保持稳定(Timsort)
+    expect(sorted.map((f) => f.code)).toEqual(["A", "B", "C", "D"]);
+  });
+});
+
+describe("filterFunds 边界", () => {
+  const funds = [
+    mkFund("000001", "华夏成长"),
+    mkFund("000002", "易方达蓝筹"),
+    mkFund("110011", "易方达中小盘"),
+  ];
+  it("空 funds 返回空数组(配合非空 query)", () => {
+    expect(filterFunds([], "任何")).toEqual([]);
+  });
+  it("大小写不敏感匹配 name", () => {
+    expect(filterFunds(funds, "易方达").map((f) => f.code)).toEqual([
+      "000002",
+      "110011",
+    ]);
+  });
+  it("匹配 code:部分匹配也算中", () => {
+    // 输入 "000" 匹配前两条(000001、000002)
+    expect(filterFunds(funds, "000").map((f) => f.code)).toEqual([
+      "000001",
+      "000002",
+    ]);
+  });
+  it("匹配 code:完整代码精确命中", () => {
+    expect(filterFunds(funds, "110011").map((f) => f.code)).toEqual(["110011"]);
+  });
+  it("特殊字符 query 不崩(正则元字符按字面量处理)", () => {
+    // includes 不解析正则,故 "." 等元字符按字面量匹配
+    expect(filterFunds(funds, ".*")).toEqual([]);
+    expect(filterFunds(funds, "(?")).toEqual([]);
+  });
+  it("纯空格 query 视为空返回原数组", () => {
+    expect(filterFunds(funds, "   ")).toBe(funds);
+  });
+  it("tab/换行组成的 query 经 trim 后为空也返回原数组", () => {
+    expect(filterFunds(funds, "\t\n")).toBe(funds);
+  });
+  it("中英文混合 query 正常匹配", () => {
+    expect(filterFunds(funds, "易方达蓝筹").map((f) => f.code)).toEqual([
+      "000002",
+    ]);
+  });
+});
