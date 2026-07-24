@@ -62,7 +62,7 @@ export function rangeExtremes(
  * actualReturn 缺失 → null。
  */
 export function estimateDeviation(snap: EstimateSnapshot): number | null {
-  if (snap.actualReturn === undefined) return null;
+  if (snap.actualReturn == null) return null; // 兼容 undefined 与 null(防御性)
   return snap.actualReturn - snap.estGszl;
 }
 

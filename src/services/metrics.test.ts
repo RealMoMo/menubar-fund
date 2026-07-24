@@ -210,15 +210,14 @@ describe("estimateDeviation 边界", () => {
     expect(estimateDeviation(snap)).toBeCloseTo(-1.2, 5);
   });
   it("actualReturn === null 时视为缺失返回 null", () => {
-    // 类型可选;运行期若回填了 null,与 undefined 同样无意义
+    // 防御性:运行期若回填了 null,与 undefined 同样无意义,应剔除(== null 守卫)
     const snap = {
       date: "2026-07-23",
       estGszl: 1.0,
       estGsz: 1.01,
       actualReturn: null,
     } as unknown as EstimateSnapshot;
-    // 当前实现仅判 undefined,null 不会被剔除 → 偏差 = null - 1.0 = -1
-    expect(estimateDeviation(snap)).toBeCloseTo(-1.0, 5);
+    expect(estimateDeviation(snap)).toBeNull();
   });
 });
 
