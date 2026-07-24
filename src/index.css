@@ -230,6 +230,30 @@ button {
 }
 
 /* ========== 基金列表 ========== */
+/* 功能①:列表排序/搜索工具栏 */
+.list-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.search-input {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  font-size: 12px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-secondary);
+  color: var(--text);
+}
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
 .fund-list {
   flex: 1;
   overflow-y: auto;

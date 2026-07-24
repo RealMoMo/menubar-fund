@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { FundCandidate, FundDetail } from "./types/fund";
 import { fetchFundCandidates, fetchFundDetails } from "./services/fundApi";
@@ -12,6 +12,7 @@ import { MockPanel } from "./components/MockPanel";
 import { checkAlerts } from "./services/alerts";
 import { setMockNow } from "./services/clock";
 import { formatTrayTitleNamed, shortenName, formatTime } from "./utils/format";
+import { sortFunds, filterFunds, type SortBy } from "./services/sortFunds";
 
 export default function App() {
   const [candidates, setCandidates] = useState<FundCandidate[]>([]);
@@ -20,6 +21,9 @@ export default function App() {
   const [detailCode, setDetailCode] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMock, setShowMock] = useState(false);
+  // 功能①:列表排序(默认估涨)/搜索(临时 UI 态,不持久化)
+  const [sortBy, setSortBy] = useState<SortBy>("est");
+  const [query, setQuery] = useState("");
 
   // 截图模式:?shot=1 时自动打开第一只基金详情
   useEffect(() => {
@@ -35,6 +39,12 @@ export default function App() {
   const store = useFundStore();
   const { funds, activeCode, details, errors, refreshing, lastRefreshAt, settings } =
     store;
+
+  // 功能①:可见列表 = 先过滤再排序(纯函数,临时态)
+  const visibleFunds = useMemo(
+    () => sortFunds(filterFunds(funds, query), details, sortBy),
+    [funds, query, details, sortBy]
+  );
 
   // 订阅 store 变化用于持久化(用 ref 避免重复)
   const persistTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -248,19 +258,51 @@ export default function App() {
         </div>
       )}
 
-      <div className="fund-list">
-        {funds.map((item) => (
-          <FundRow
-            key={item.code}
-            item={item}
-            detail={details.get(item.code)}
-            errorMsg={errors.get(item.code)}
-            active={activeCode === item.code}
-            onSelect={() => store.setActiveCode(item.code)}
-            onOpenDetail={() => setDetailCode(item.code)}
-            onRemove={() => handleRemove(item.code)}
+      {/* 功能①:排序切换 + 搜索框(仅在有自选基金时显示) */}
+      {funds.length > 0 && (
+        <div className="list-toolbar">
+          {(
+            [
+              ["est", "估涨"],
+              ["day", "日涨"],
+              ["year", "1年"],
+            ] as [SortBy, string][]
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              className={`range-btn ${sortBy === key ? "range-btn-active" : ""}`}
+              onClick={() => setSortBy(key)}
+            >
+              {label}
+            </button>
+          ))}
+          <input
+            className="search-input"
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="搜索名称/代码"
           />
-        ))}
+        </div>
+      )}
+
+      <div className="fund-list">
+        {visibleFunds.length === 0 && query.trim() !== "" ? (
+          <div className="empty-hint">未找到匹配基金</div>
+        ) : (
+          visibleFunds.map((item) => (
+            <FundRow
+              key={item.code}
+              item={item}
+              detail={details.get(item.code)}
+              errorMsg={errors.get(item.code)}
+              active={activeCode === item.code}
+              onSelect={() => store.setActiveCode(item.code)}
+              onOpenDetail={() => setDetailCode(item.code)}
+              onRemove={() => handleRemove(item.code)}
+            />
+          ))
+        )}
       </div>
 
       {lastRefreshAt > 0 && (
