@@ -1,8 +1,15 @@
-// metrics 纯函数冒烟测试(功能③)
+// metrics 纯函数冒烟测试(功能③/②)
 // 完整边界测试交给测试 agent,这里只覆盖 happy path + 关键边界
 import { describe, it, expect } from "vitest";
-import { periodReturn, maxDrawdown, rangeExtremes } from "./metrics";
+import {
+  periodReturn,
+  maxDrawdown,
+  rangeExtremes,
+  estimateDeviation,
+  accuracyStats,
+} from "./metrics";
 import type { NetWorthPoint } from "../types/fund";
+import type { EstimateSnapshot } from "../store/fundStore";
 
 function mkPt(x: number, y: number, er = 0): NetWorthPoint {
   return { x, y, equityReturn: er };
@@ -52,5 +59,44 @@ describe("rangeExtremes 区间极值", () => {
   });
   it("空数组返回 null", () => {
     expect(rangeExtremes([])).toBeNull();
+  });
+});
+
+describe("estimateDeviation 单条偏差", () => {
+  it("actual - est", () => {
+    const snap: EstimateSnapshot = {
+      date: "2026-07-23",
+      estGszl: 1.0,
+      estGsz: 1.01,
+      actualReturn: 1.5,
+    };
+    expect(estimateDeviation(snap)).toBeCloseTo(0.5, 5);
+  });
+  it("actual 缺失返回 null", () => {
+    const snap: EstimateSnapshot = {
+      date: "2026-07-23",
+      estGszl: 1.0,
+      estGsz: 1.01,
+    };
+    expect(estimateDeviation(snap)).toBeNull();
+  });
+});
+
+describe("accuracyStats 估算准确度统计", () => {
+  it("多快照取均值/最大值", () => {
+    const history: EstimateSnapshot[] = [
+      { date: "d1", estGszl: 1.0, estGsz: 1.01, actualReturn: 1.5 }, // dev=0.5
+      { date: "d2", estGszl: 2.0, estGsz: 2.02, actualReturn: 1.0 }, // dev=1.0
+    ];
+    const s = accuracyStats(history)!;
+    expect(s.count).toBe(2);
+    expect(s.meanAbsDev).toBeCloseTo(0.75, 5);
+    expect(s.maxAbsDev).toBeCloseTo(1.0, 5);
+  });
+  it("空或无 actual 返回 null", () => {
+    expect(accuracyStats([])).toBeNull();
+    expect(
+      accuracyStats([{ date: "d1", estGszl: 1.0, estGsz: 1.01 }])
+    ).toBeNull();
   });
 });

@@ -521,6 +521,12 @@ button {
   line-height: 1.4;
 }
 
+/* 功能②:估算准确度汇总(2 卡,覆盖 detail-metrics 的 3 列) */
+.accuracy-summary {
+  grid-template-columns: repeat(2, 1fr);
+  margin-bottom: 8px;
+}
+
 .detail-chart-toolbar {
   display: flex;
   gap: 4px;

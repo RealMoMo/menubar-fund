@@ -3,10 +3,13 @@ import * as echarts from "echarts";
 import type { FundDetail, NetWorthPoint } from "../types/fund";
 import { fetchFundDetail } from "../services/fundApi";
 import { useFundStore } from "../store/fundStore";
+import type { EstimateSnapshot } from "../store/fundStore";
 import {
   periodReturn,
   maxDrawdown,
   rangeExtremes,
+  accuracyStats,
+  estimateDeviation,
 } from "../services/metrics";
 import {
   formatNetValue,
@@ -68,9 +71,71 @@ function MetricsCards({ points }: { points: NetWorthPoint[] }) {
   );
 }
 
+/** 功能②:估算准确度分区 —— 汇总卡(平均/最大偏差) + 对照表(最近10条) */
+function AccuracySection({ history }: { history: EstimateSnapshot[] }) {
+  const stats = accuracyStats(history)!;
+  // 取最近10条同时有 estGszl 和 actualReturn 的快照(倒序=最新在前)
+  const rows = history
+    .filter((s) => s.actualReturn !== undefined)
+    .slice(-10)
+    .reverse();
+  return (
+    <div className="detail-section">
+      <h4>
+        估算准确度
+        <span className="holdings-asof">(样本 {stats.count})</span>
+      </h4>
+      <div className="accuracy-summary detail-metrics">
+        <div className="metric-card">
+          <span className="metric-label">平均偏差</span>
+          <span className="metric-value">{stats.meanAbsDev.toFixed(2)}%</span>
+        </div>
+        <div className="metric-card">
+          <span className="metric-label">最大偏差</span>
+          <span className="metric-value">{stats.maxAbsDev.toFixed(2)}%</span>
+        </div>
+      </div>
+      <div className="nav-table-wrap">
+        <table className="holdings-table">
+          <thead>
+            <tr>
+              <th className="th-name">日期</th>
+              <th className="th-num">估算%</th>
+              <th className="th-num">实际%</th>
+              <th className="th-num">偏差</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((s, i) => {
+              const dev = estimateDeviation(s);
+              const tr = dev !== null ? trend(dev) : "flat";
+              return (
+                <tr key={i}>
+                  <td className="td-name nav-date">{s.date.slice(5)}</td>
+                  <td className="td-num">{formatPercent(s.estGszl)}</td>
+                  <td className="td-num">
+                    {s.actualReturn !== undefined
+                      ? formatPercent(s.actualReturn)
+                      : "--"}
+                  </td>
+                  <td className={`td-num fund-return-${tr}`}>
+                    {dev !== null ? formatPercent(dev) : "--"}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
 export function DetailPanel({ code, onClose }: DetailPanelProps) {
   const detail = useFundStore((s) => s.details.get(code)) as FundDetail | undefined;
   const errorMsg = useFundStore((s) => s.errors.get(code));
+  // 功能②:本基金的估算历史快照(收盘后回填实际值,用于估算准确度分析)
+  const estimateHistory = useFundStore((s) => s.estimateHistory[code] ?? []);
   // 单基金阈值 override 配置(spec §7.3)
   const fundItem = useFundStore((s) => s.funds.find((f) => f.code === code));
   const setFundAlert = useFundStore((s) => s.setFundAlert);
@@ -407,6 +472,11 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
               </div>
             )}
           </div>
+
+          {/* 功能②:估算准确度(消费 estimateHistory)。仅当存在同时有 estGszl 和 actualReturn 的快照时渲染 */}
+          {accuracyStats(estimateHistory) && (
+            <AccuracySection history={estimateHistory} />
+          )}
 
           {data.managers.length > 0 && (
             <div className="detail-section">

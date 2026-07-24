@@ -1,7 +1,8 @@
-// 详情页走势指标纯函数(功能③)
+// 详情页走势指标纯函数(功能③/②)
 // 设计为无副作用纯函数,便于单测;空/边界输入返回 null,由 UI 决定显示 "--"
 
 import type { NetWorthPoint } from "../types/fund";
+import type { EstimateSnapshot } from "../store/fundStore";
 
 /**
  * 区间累计收益 (%):(末值 - 首值) / 首值 * 100。
@@ -54,4 +55,35 @@ export function rangeExtremes(
     if (y < min) min = y;
   }
   return { max, min };
+}
+
+/**
+ * 单条估算偏差:actualReturn - estGszl(正=低估,负=高估)。
+ * actualReturn 缺失 → null。
+ */
+export function estimateDeviation(snap: EstimateSnapshot): number | null {
+  if (snap.actualReturn === undefined) return null;
+  return snap.actualReturn - snap.estGszl;
+}
+
+/**
+ * 估算准确度统计(只统计同时有 estGszl 和有效 actualReturn 的快照)。
+ * - 空 / 无有效快照 → null
+ * - 返回 {count, meanAbsDev, maxAbsDev}(均基于 abs(estGszl - actualReturn))
+ */
+export function accuracyStats(
+  history: EstimateSnapshot[]
+): { count: number; meanAbsDev: number; maxAbsDev: number } | null {
+  const valid = history.filter(
+    (s) => s.actualReturn !== undefined && Number.isFinite(s.actualReturn)
+  );
+  if (valid.length === 0) return null;
+  let sum = 0;
+  let max = 0;
+  for (const s of valid) {
+    const dev = Math.abs(s.estGszl - (s.actualReturn as number));
+    sum += dev;
+    if (dev > max) max = dev;
+  }
+  return { count: valid.length, meanAbsDev: sum / valid.length, maxAbsDev: max };
 }
