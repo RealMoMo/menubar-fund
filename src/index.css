@@ -469,6 +469,34 @@ button {
   font-weight: 600;
 }
 
+/* 功能③:区间指标卡(累计收益/最大回撤/区间极值) */
+.detail-metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.metric-card {
+  text-align: center;
+  background: var(--bg-secondary);
+  border-radius: 8px;
+  padding: 8px 4px;
+}
+.metric-label {
+  display: block;
+  font-size: 10px;
+  color: var(--text-secondary);
+  margin-bottom: 2px;
+}
+.metric-value {
+  font-size: 12px;
+  font-weight: 600;
+}
+.metric-value.metric-sub {
+  font-weight: 500;
+  line-height: 1.4;
+}
+
 .detail-chart-toolbar {
   display: flex;
   gap: 4px;

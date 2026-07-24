@@ -1,8 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as echarts from "echarts";
-import type { FundDetail } from "../types/fund";
+import type { FundDetail, NetWorthPoint } from "../types/fund";
 import { fetchFundDetail } from "../services/fundApi";
 import { useFundStore } from "../store/fundStore";
+import {
+  periodReturn,
+  maxDrawdown,
+  rangeExtremes,
+} from "../services/metrics";
 import {
   formatNetValue,
   formatPercent,
@@ -25,6 +30,44 @@ const RANGE_DAYS: Record<Range, number> = {
   all: 99999,
 };
 
+/** 功能③:区间指标卡(累计收益/最大回撤/区间极值),随走势图 range 联动 */
+function MetricsCards({ points }: { points: NetWorthPoint[] }) {
+  const ret = periodReturn(points);
+  const dd = maxDrawdown(points);
+  const ext = rangeExtremes(points);
+  const retTr = ret !== null ? trend(ret) : "flat";
+  return (
+    <div className="detail-metrics">
+      <div className="metric-card">
+        <span className="metric-label">区间收益</span>
+        <span className={`metric-value fund-return-${retTr}`}>
+          {ret !== null ? formatPercent(ret) : "--"}
+        </span>
+      </div>
+      <div className="metric-card">
+        <span className="metric-label">最大回撤</span>
+        <span className="metric-value fund-return-down">
+          {dd !== null ? formatPercent(dd) : "--"}
+        </span>
+      </div>
+      <div className="metric-card">
+        <span className="metric-label">区间极值</span>
+        <span className="metric-value metric-sub">
+          {ext ? (
+            <>
+              高{formatNetValue(ext.max)}
+              <br />
+              低{formatNetValue(ext.min)}
+            </>
+          ) : (
+            "--"
+          )}
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function DetailPanel({ code, onClose }: DetailPanelProps) {
   const detail = useFundStore((s) => s.details.get(code)) as FundDetail | undefined;
   const errorMsg = useFundStore((s) => s.errors.get(code));
@@ -42,6 +85,13 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
   const chartInstance = useRef<echarts.ECharts | null>(null);
 
   const data = localDetail ?? detail;
+
+  // 走势图区间点:从 useEffect 提到 useMemo,供图表与指标卡共用(功能③)
+  const points = useMemo(() => {
+    if (!data) return [];
+    const cutoff = Date.now() - RANGE_DAYS[range] * 86400000;
+    return data.netWorthTrend.filter((p) => p.x >= cutoff);
+  }, [data, range]);
 
   // 若 store 里没有完整详情(列表精简数据其实也是完整 FundDetail),主动拉一次
   useEffect(() => {
@@ -79,10 +129,7 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     }
     const chart = chartInstance.current;
 
-    // 按时间范围过滤
-    const cutoff = Date.now() - RANGE_DAYS[range] * 86400000;
-    const points = data.netWorthTrend.filter((p) => p.x >= cutoff);
-
+    // points 由 useMemo 提供(功能③:图表与指标卡共用)
     const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
 
     chart.setOption({
@@ -241,6 +288,11 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
               </div>
             ))}
           </div>
+
+          {/* 功能③:区间指标卡(随 range 联动)。netWorthTrend 空则整块不渲染 */}
+          {data.netWorthTrend.length > 0 && (
+            <MetricsCards points={points} />
+          )}
 
           <div className="detail-chart-toolbar">
             {(["1m", "3m", "1y", "all"] as Range[]).map((r) => (
