@@ -98,7 +98,9 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&quit_item])?;
 
             // 创建状态栏图标
-            let _tray = TrayIconBuilder::with_id("main-tray")
+            // 注意:tray 必须 manage 到 app,否则 setup 结束后局部变量被 drop,
+            // 图标会被销毁导致状态栏不显示
+            let tray = TrayIconBuilder::with_id("main-tray")
                 .tooltip("状态栏基金")
                 .icon(app.default_window_icon().cloned().unwrap())
                 .icon_as_template(true)
@@ -133,6 +135,7 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+            app.manage(tray);
 
             // 失焦自动隐藏(类 menubar 体验)。截图模式(MF_SCREENSHOT)下居中显示且不隐藏
             if let Some(window) = app.get_webview_window("main") {
