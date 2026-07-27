@@ -136,6 +136,11 @@ pub fn run() {
                 })
                 .build(app)?;
             app.manage(tray);
+            // macOS 26 (Tahoe) 起,tray 创建后默认 visible 可能是 false,
+            // 必须显式 set_visible(true) 才显示。旧版 macOS 默认 true,故之前无需此调用。
+            if let Some(t) = app.tray_by_id("main-tray") {
+                let _ = t.set_visible(true);
+            }
 
             // 失焦自动隐藏(类 menubar 体验)。截图模式(MF_SCREENSHOT)下居中显示且不隐藏
             if let Some(window) = app.get_webview_window("main") {
