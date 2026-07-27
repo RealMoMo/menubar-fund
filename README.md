@@ -137,7 +137,35 @@ menubar-fund/
 
 ## 下载安装
 
-前往 [Releases](../../releases) 下载最新版:
+### macOS 26 (Tahoe) 及以上 —— 推荐裸二进制方案
+
+macOS 26 起,**未签名 .app bundle 无法注册状态栏项**(系统策略收紧,与本应用代码无关)。
+本应用未做 Apple Developer 签名,因此 `.app` / `.dmg` 形式在 macOS 26 上状态栏图标不会显示。
+**解法是用 release 编译的裸二进制 + LaunchAgent**(开机自启、崩溃自动重启):
+
+```bash
+git clone https://github.com/RealMoMo/menubar-fund.git
+cd menubar-fund
+npm install
+npm run tauri build          # 生成 src-tauri/target/release/menubar-fund
+./scripts/install.sh         # 安装裸二进制 + LaunchAgent,并立即启动
+```
+
+安装后:
+- 二进制:`~/Applications/menubar-fund/menubar-fund`
+- 自启配置:`~/Library/LaunchAgents/com.menubarfund.plist`(开机自启 + 崩溃重启)
+- 数据:`~/Library/Application Support/com.menubarfund/`
+
+```bash
+# 常用命令
+launchctl unload ~/Library/LaunchAgents/com.menubarfund.plist   # 停止
+launchctl load   ~/Library/LaunchAgents/com.menubarfund.plist   # 启动
+./scripts/install.sh --uninstall                                # 卸载
+```
+
+### macOS 25 (Sequoia) 及以下 —— 标准 .app
+
+前往 [Releases](../../releases) 下载:
 
 - **`menubar-fund.app`** — macOS 应用(Apple Silicon / Intel)
 - **`menubar-fund.dmg`** — DMG 安装包
