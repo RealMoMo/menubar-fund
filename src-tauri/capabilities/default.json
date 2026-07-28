@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "默认权限:核心 + http(东方财富域名) + store",
+  "description": "默认权限:核心 + http(东方财富/腾讯域名) + store",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -17,6 +17,9 @@
         { "url": "https://fund.eastmoney.com/*" },
         { "url": "https://*.eastmoney.com/*" },
         { "url": "https://push2.eastmoney.com/*" },
+        { "url": "https://qt.gtimg.cn/*" },
+        { "url": "https://web.ifzq.gtimg.cn/*" },
+        { "url": "https://*.gtimg.cn/*" },
         { "url": "http://timor.tech/*" },
         { "url": "https://timor.tech/*" }
       ]

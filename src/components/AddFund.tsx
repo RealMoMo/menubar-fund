@@ -7,7 +7,10 @@ import { NetworkError, FundNotFoundError, ParseError } from "../types/fund";
 
 interface AddFundProps {
   candidates: FundCandidate[];
+  /** 单只/批量基金添加成功后:关闭面板 + 刷新 */
   onAdded: () => void;
+  /** 指数添加后:仅刷新,不关闭面板(支持连续多选) */
+  onRefresh?: () => void;
 }
 
 // 多分隔符:分号 / 逗号 / 空格 / 换行
@@ -18,7 +21,7 @@ interface BatchResult {
   failed: { code: string; reason: string }[];
 }
 
-export function AddFund({ candidates, onAdded }: AddFundProps) {
+export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -145,17 +148,19 @@ export function AddFund({ candidates, onAdded }: AddFundProps) {
     }
   }
 
-  // 添加预设指数(无需网络校验,直接入库;首次刷新时拉数据)
+  // 添加预设指数(无需网络校验,直接入库;下次刷新时拉数据)
+  // 不调 onAdded():不关闭面板、不跳回,用户可继续点下一个
   function handleAddIndex(secid: string, name: string) {
     if (funds.some((f) => f.code === secid)) {
       setToast({ msg: `${name} 已在自选列表`, type: "error" });
-      setTimeout(() => setToast(null), 3000);
+      setTimeout(() => setToast(null), 2000);
       return;
     }
     addIndices([{ secid, name }]);
     setToast({ msg: `已添加 ${name}`, type: "ok" });
-    setTimeout(() => setToast(null), 3000);
-    onAdded();
+    setTimeout(() => setToast(null), 2000);
+    // 触发刷新拉数据,但不关闭面板(支持连续多选)
+    onRefresh?.();
   }
 
   return (

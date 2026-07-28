@@ -301,6 +301,7 @@ export default function App() {
             setShowAdd(false);
             refresh();
           }}
+          onRefresh={() => refresh()}
         />
       )}
 

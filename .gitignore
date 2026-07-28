@@ -13,3 +13,4 @@ src/services/__fixtures__/fundcode_search_sample.js
 release/
 *.dmg
 tsconfig.tsbuildinfo
+.zcode/

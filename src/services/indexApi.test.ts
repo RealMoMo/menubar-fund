@@ -1,97 +1,149 @@
 import { describe, it, expect } from "vitest";
-import { parseIndexQuote, parseIndexKlines, parseIndexKlineResponse } from "./indexApi";
+import {
+  parseTencentQuote,
+  parseTencentQuotes,
+  parseTencentKlines,
+  PRESET_INDICES,
+} from "./indexApi";
 import { FundNotFoundError } from "../types/fund";
-import quoteRaw from "./__fixtures__/index_quote_000001.json";
-import klineRaw from "./__fixtures__/index_kline_000001.json";
+import quoteText from "./__fixtures__/index_quote_sh000001.txt?raw";
+import klineRaw from "./__fixtures__/index_kline_sh000001.json";
 
-describe("parseIndexQuote", () => {
+describe("parseTencentQuote", () => {
   it("正常解析所有字段", () => {
-    const q = parseIndexQuote(quoteRaw, "1.000001");
+    const q = parseTencentQuote(quoteText, "sh000001");
     expect(q.name).toBe("上证指数");
-    expect(q.price).toBe(3840.7);
-    expect(q.changePct).toBe(-0.45);
+    expect(q.price).toBe(3813.31);
+    expect(q.changePct).toBe(-1.16);
     expect(q.open).toBe(3823.13);
-    expect(q.high).toBe(3841.72);
-    expect(q.low).toBe(3821.08);
-    expect(q.turnover).toBeCloseTo(193587441239.1);
+    expect(q.high).toBe(3844.01);
+    expect(q.low).toBe(3797.37);
+    // [3]=最新价3813.31 [4]=昨收3858.25 [5]=今开3823.13
   });
 
-  it("data 为 null 抛 FundNotFoundError", () => {
-    expect(() => parseIndexQuote({ rc: 100, data: null }, "9.BAD")).toThrow(FundNotFoundError);
+  it("quoteTime 解析为时间戳(20260728153720)", () => {
+    const q = parseTencentQuote(quoteText, "sh000001");
+    const d = new Date(q.quoteTime);
+    expect(d.getFullYear()).toBe(2026);
+    expect(d.getMonth()).toBe(6); // 7月
+    expect(d.getDate()).toBe(28);
+    expect(d.getHours()).toBe(15);
+    expect(d.getMinutes()).toBe(37);
   });
 
-  it("rc!=0 抛 FundNotFoundError", () => {
-    expect(() =>
-      parseIndexQuote(
-        {
-          rc: 100,
-          data: {
-            f43: 1, f44: 1, f45: 1, f46: 1, f47: 0, f48: 0,
-            f57: "X", f58: "X", f170: 0,
-          },
-        },
-        "9.BAD"
-      )
-    ).toThrow(FundNotFoundError);
+  it("secid 不存在抛 FundNotFoundError", () => {
+    expect(() => parseTencentQuote(quoteText, "sh999999")).toThrow(FundNotFoundError);
+  });
+
+  it("空文本抛 FundNotFoundError", () => {
+    expect(() => parseTencentQuote("", "sh000001")).toThrow(FundNotFoundError);
+  });
+
+  it("涨跌幅为 0 时正常返回(不 NaN)", () => {
+    // 构造一个涨跌幅字段为 0 的响应(字段索引: [3]最新价 [5]今开 [30]时间 [32]涨跌幅)
+    const fields = new Array(40).fill("0");
+    fields[1] = "测试指数";
+    fields[3] = "100.5";
+    fields[5] = "100";
+    fields[30] = "20260728150000";
+    fields[32] = "0.00";
+    const text = `v_test000="${fields.join("~")}";`;
+    const q = parseTencentQuote(text, "test000");
+    expect(q.changePct).toBe(0);
+    expect(q.price).toBe(100.5);
   });
 });
 
-describe("parseIndexKlines", () => {
-  const klines = [
-    "2026-07-22,3839.67,3867.03,3884.44,3839.67,614255215,1258148128160.00",
-    "2026-07-23,3868.09,3876.78,3878.83,3851.71,562122601,1025875517700.10",
-    "2026-07-24,3853.63,3814.20,3861.04,3808.64,508203905,915366398292.60",
-  ];
+describe("parseTencentQuotes 批量", () => {
+  it("一次解析多个 secid,缺失的不抛但不出现在结果里", () => {
+    const multi = `
+      v_sh000001="1~上证指数~000001~3813.31~3858.25~3823.13~${"0~".repeat(23)}~20260728150000~-1~-0.05~3850~3800~";
+      v_sz399001="51~深证成指~399001~13664.8~14148~13664~${"0~".repeat(23)}~20260728150000~-3~-2.5~13700~13600~";
+    `;
+    const map = parseTencentQuotes(multi, ["sh000001", "sz399001", "sh999999"]);
+    expect(map.size).toBe(2);
+    expect(map.has("sh000001")).toBe(true);
+    expect(map.has("sz399001")).toBe(true);
+    expect(map.has("sh999999")).toBe(false); // 缺失的不在结果里
+  });
 
-  it("解析 3 根,首根 equityReturn=0", () => {
-    const pts = parseIndexKlines(klines);
-    expect(pts).toHaveLength(3);
+  it("空 secids 返回空 map", () => {
+    expect(parseTencentQuotes("anything", []).size).toBe(0);
+  });
+});
+
+describe("parseTencentKlines", () => {
+  it("正常解析 5 根日K,首根 equityReturn=0", () => {
+    const pts = parseTencentKlines(klineRaw, "sh000001");
+    expect(pts).toHaveLength(5);
     expect(pts[0].y).toBe(3867.03);
     expect(pts[0].equityReturn).toBe(0);
   });
 
   it("第二根 equityReturn = (3876.78-3867.03)/3867.03*100", () => {
-    const pts = parseIndexKlines(klines);
+    const pts = parseTencentKlines(klineRaw, "sh000001");
     const expected = ((3876.78 - 3867.03) / 3867.03) * 100;
     expect(pts[1].equityReturn).toBeCloseTo(expected, 5);
     expect(pts[1].equityReturn).toBeGreaterThan(0);
   });
 
-  it("第三根下跌 equityReturn 为负", () => {
-    const pts = parseIndexKlines(klines);
-    expect(pts[2].equityReturn).toBeLessThan(0);
+  it("最后一根(下跌)equityReturn 为负", () => {
+    const pts = parseTencentKlines(klineRaw, "sh000001");
+    // 07-27 收 3858.25, 07-28 收 3813.31 → 跌
+    expect(pts[4].equityReturn).toBeLessThan(0);
+    expect(pts[4].y).toBe(3813.31);
   });
 
   it("x 为当日零点时间戳", () => {
-    const pts = parseIndexKlines(["2026-07-28,100,100,100,100,0,0"]);
+    const pts = parseTencentKlines(klineRaw, "sh000001");
     const d = new Date(pts[0].x);
     expect(d.getFullYear()).toBe(2026);
-    expect(d.getMonth()).toBe(6); // 7月 (0-indexed)
-    expect(d.getDate()).toBe(28);
+    expect(d.getMonth()).toBe(6);
+    expect(d.getDate()).toBe(22);
     expect(d.getHours()).toBe(0);
   });
 
-  it("空数组返回空数组", () => {
-    expect(parseIndexKlines([])).toEqual([]);
+  it("data 缺失或 code!=0 返回空数组(降级)", () => {
+    expect(parseTencentKlines({ code: 1, data: {} }, "sh000001")).toEqual([]);
+    expect(parseTencentKlines({ code: 0, data: {} }, "sh000001")).toEqual([]);
+    expect(parseTencentKlines({ code: 0, data: { other: { day: [] } } }, "sh000001")).toEqual([]);
   });
 
-  it("格式异常的行被跳过", () => {
-    expect(parseIndexKlines(["bad", "2026-07-28,100,100"])).toHaveLength(1);
+  it("行格式异常被跳过", () => {
+    const raw = {
+      code: 0,
+      data: { sh000001: { day: [["bad"], ["2026-07-28", "100", "100.5", "101", "99", "1"]] } },
+    };
+    const pts = parseTencentKlines(raw, "sh000001");
+    expect(pts).toHaveLength(1);
+    expect(pts[0].y).toBe(100.5);
   });
 });
 
-describe("parseIndexKlineResponse", () => {
-  it("正常响应解析为 points", () => {
-    const pts = parseIndexKlineResponse(klineRaw);
-    expect(pts).toHaveLength(5);
-    expect(pts[4].y).toBe(3840.70);
+describe("PRESET_INDICES 预设清单", () => {
+  it("共 13 个指数", () => {
+    expect(PRESET_INDICES).toHaveLength(13);
   });
 
-  it("data 为 null 返回空数组(降级,不抛)", () => {
-    expect(parseIndexKlineResponse({ rc: 100, data: null })).toEqual([]);
+  it("分三个市场", () => {
+    const a = PRESET_INDICES.filter((p) => p.market === "A股").length;
+    const hk = PRESET_INDICES.filter((p) => p.market === "港股").length;
+    const us = PRESET_INDICES.filter((p) => p.market === "美股").length;
+    expect(a).toBe(8);
+    expect(hk).toBe(2);
+    expect(us).toBe(3);
   });
 
-  it("rc!=0 返回空数组", () => {
-    expect(parseIndexKlineResponse({ rc: 100, data: { klines: ["x"] } })).toEqual([]);
+  it("secid 无重复", () => {
+    const secids = PRESET_INDICES.map((p) => p.secid);
+    expect(new Set(secids).size).toBe(secids.length);
+  });
+
+  it("覆盖关键指数", () => {
+    const names = PRESET_INDICES.map((p) => p.name);
+    expect(names).toContain("上证指数");
+    expect(names).toContain("恒生科技");
+    expect(names).toContain("标普500");
+    expect(names).toContain("纳斯达克");
   });
 });
