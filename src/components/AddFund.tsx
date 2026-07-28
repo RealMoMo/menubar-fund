@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FundCandidate } from "../types/fund";
 import { fetchFundDetail } from "../services/fundApi";
+import { PRESET_INDICES } from "../services/indexApi";
 import { useFundStore } from "../store/fundStore";
 import { NetworkError, FundNotFoundError, ParseError } from "../types/fund";
 
@@ -24,6 +25,7 @@ export function AddFund({ candidates, onAdded }: AddFundProps) {
   const [toast, setToast] = useState<{ msg: string; type: "error" | "ok" } | null>(null);
   const [batchResult, setBatchResult] = useState<BatchResult | null>(null);
   const addFund = useFundStore((s) => s.addFund);
+  const addIndices = useFundStore((s) => s.addIndices);
   const funds = useFundStore((s) => s.funds);
 
   // 从输入中提取多个基金代码(6位数字)
@@ -143,6 +145,19 @@ export function AddFund({ candidates, onAdded }: AddFundProps) {
     }
   }
 
+  // 添加预设指数(无需网络校验,直接入库;首次刷新时拉数据)
+  function handleAddIndex(secid: string, name: string) {
+    if (funds.some((f) => f.code === secid)) {
+      setToast({ msg: `${name} 已在自选列表`, type: "error" });
+      setTimeout(() => setToast(null), 3000);
+      return;
+    }
+    addIndices([{ secid, name }]);
+    setToast({ msg: `已添加 ${name}`, type: "ok" });
+    setTimeout(() => setToast(null), 3000);
+    onAdded();
+  }
+
   return (
     <div className="add-fund">
       <input
@@ -221,6 +236,35 @@ export function AddFund({ candidates, onAdded }: AddFundProps) {
 
       {toast && <div className={`toast toast-${toast.type}`}>{toast.msg}</div>}
       {loading && !progress && <div className="toast">正在校验基金数据…</div>}
+
+      {/* 预设指数快捷添加 */}
+      <div className="index-presets">
+        <div className="index-presets-title">常用指数(点击添加)</div>
+        {(["A股", "港股", "美股"] as const).map((market) => {
+          const list = PRESET_INDICES.filter((p) => p.market === market);
+          if (list.length === 0) return null;
+          return (
+            <div key={market} className="index-preset-group">
+              <span className="index-preset-market">{market}</span>
+              {list.map((p) => {
+                const added = funds.some((f) => f.code === p.secid);
+                return (
+                  <button
+                    key={p.secid}
+                    className={`index-chip ${added ? "index-chip-added" : ""}`}
+                    disabled={added || loading}
+                    onClick={() => handleAddIndex(p.secid, p.name)}
+                    title={p.secid}
+                  >
+                    {added ? "✓" : ""}
+                    {p.name}
+                  </button>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

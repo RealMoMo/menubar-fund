@@ -750,3 +750,51 @@ button {
   height: 180px;
   margin: 8px 0;
 }
+
+/* 指数预设快捷添加区 */
+.index-presets {
+  border-top: 1px solid var(--border);
+  padding: 10px 12px 8px;
+  margin-top: 8px;
+}
+.index-presets-title {
+  font-size: 11px;
+  color: var(--text-secondary);
+  margin-bottom: 8px;
+}
+.index-preset-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.index-preset-market {
+  font-size: 10px;
+  color: var(--text-secondary);
+  width: 28px;
+  flex-shrink: 0;
+}
+.index-chip {
+  font-size: 12px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: var(--bg);
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.index-chip:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+  border-color: var(--accent);
+}
+.index-chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.index-chip-added {
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
