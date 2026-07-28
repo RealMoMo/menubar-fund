@@ -2,7 +2,6 @@
 // 职责:发请求、处理超时/错误映射、调用解析器、盘中估算
 // 设计(spec §7):数据层不吞错,抛出有语义的错误类型
 
-import { fetch } from "@tauri-apps/plugin-http";
 import type {
   FundCandidate,
   FundDetail,
@@ -10,62 +9,15 @@ import type {
   HoldingStock,
   StockQuote,
 } from "../types/fund";
-import { NetworkError, FundNotFoundError } from "../types/fund";
+import { NetworkError } from "../types/fund";
 import { parsePingzhongdata, parseFundSearch } from "./parse";
+import { fetchText, fetchJson } from "./http";
 
 const PINGZHONGDATA_URL = (code: string) =>
   `https://fund.eastmoney.com/pingzhongdata/${code}.js`;
 const FUND_SEARCH_URL = "https://fund.eastmoney.com/js/fundcode_search.js";
 const HOLDINGS_URL = "https://fundmobapi.eastmoney.com/FundMNewApi/FundMNInverstPosition";
 const STOCK_QUOTE_URL = "https://push2.eastmoney.com/api/qt/ulist.np/get";
-
-const REQUEST_TIMEOUT = 10000;
-
-interface FetchOptions {
-  method?: "GET" | "POST";
-  body?: string;
-  referer?: string;
-}
-
-/** 统一的带超时 fetch 包装,返回文本 */
-async function fetchText(url: string, opts: FetchOptions = {}): Promise<string> {
-  try {
-    const response = await fetch(url, {
-      method: opts.method ?? "GET",
-      headers: {
-        "User-Agent":
-          "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        Referer: opts.referer ?? "https://fund.eastmoney.com/",
-        ...(opts.body ? { "Content-Type": "application/x-www-form-urlencoded" } : {}),
-      },
-      body: opts.body,
-      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-    });
-
-    if (!response.ok) {
-      throw new NetworkError(`接口返回状态码 ${response.status}`, response.status);
-    }
-    return await response.text();
-  } catch (e) {
-    if (e instanceof NetworkError) throw e;
-    if (e instanceof FundNotFoundError) throw e;
-    const msg = e instanceof Error ? e.message : String(e);
-    if (msg.includes("abort") || msg.includes("timeout") || msg.includes("Timeout")) {
-      throw new NetworkError("请求超时,请检查网络连接");
-    }
-    throw new NetworkError(`网络请求失败: ${msg}`);
-  }
-}
-
-/** fetch JSON(用于持仓接口,响应是 JSON 而非 JS) */
-async function fetchJson<T>(url: string, opts: FetchOptions = {}): Promise<T> {
-  const text = await fetchText(url, opts);
-  try {
-    return JSON.parse(text) as T;
-  } catch (e) {
-    throw new NetworkError(`JSON 解析失败: ${e instanceof Error ? e.message : e}`);
-  }
-}
 
 /**
  * 获取基金详情(净值、走势、持仓、经理)
