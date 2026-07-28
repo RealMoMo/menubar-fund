@@ -2,7 +2,7 @@
 // 完整边界测试交给测试 agent,这里只覆盖 happy path + 关键边界
 import { describe, it, expect } from "vitest";
 import { sortValue, sortFunds, filterFunds } from "./sortFunds";
-import type { FundItem, FundDetail } from "../types/fund";
+import type { FundItem, FundDetail, IndexDetail } from "../types/fund";
 
 function mkFund(code: string, name: string): FundItem {
   return { code, name, addedAt: 0 };
@@ -196,6 +196,39 @@ describe("sortFunds 边界", () => {
     ]);
     const sorted = sortFunds(funds, details, "year");
     expect(sorted.map((f) => f.code)).toEqual(["B", "A", "C"]);
+  });
+  it("指数按 changePct 排序(est/day 一致),与基金混排;year 排末尾", () => {
+    const funds = [mkFund("I", "指A"), mkFund("J", "指B"), mkFund("K", "股C")];
+    const idx = (secid: string, changePct: number): [string, IndexDetail] => [
+      secid,
+      {
+        kind: "index",
+        code: secid,
+        name: secid,
+        price: 1000,
+        changePct,
+        open: 1000,
+        high: 1000,
+        low: 1000,
+        quoteTime: 0,
+        tradeDate: 0,
+        klines: [],
+      },
+    ];
+    const details = new Map<string, FundDetail | IndexDetail>([
+      idx("I", -1.5),
+      idx("J", 2.0),
+      mkDetail("K", { equityReturn: 0.5, syl1n: 8 }),
+    ]);
+    // day 排序:J(2.0 指数) > K(0.5 基金 equityReturn) > I(-1.5 指数)
+    const byDay = sortFunds(funds, details, "day");
+    expect(byDay.map((f) => f.code)).toEqual(["J", "K", "I"]);
+    // est 排序与 day 一致(指数无 estimate,用 changePct)
+    const byEst = sortFunds(funds, details, "est");
+    expect(byEst.map((f) => f.code)).toEqual(["J", "K", "I"]);
+    // year 排序:只有基金 K 有 syl1n(8),两个指数无值排末尾
+    const byYear = sortFunds(funds, details, "year");
+    expect(byYear.map((f) => f.code)).toEqual(["K", "I", "J"]);
   });
   it("并列值稳定:全 0 时保持原相对顺序", () => {
     const funds = [
