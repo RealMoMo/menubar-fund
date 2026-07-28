@@ -24,6 +24,8 @@ export default function App() {
   // 功能①:列表排序(默认估涨)/搜索(临时 UI 态,不持久化)
   const [sortBy, setSortBy] = useState<SortBy>("est");
   const [query, setQuery] = useState("");
+  // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
+  const [pinned, setPinned] = useState(false);
 
   // 截图模式:?shot=1 时自动打开第一只基金详情
   useEffect(() => {
@@ -117,6 +119,15 @@ export default function App() {
     await invoke("set_tray_alert", { active: st.alertedCodes.size > 0 });
   }, []);
 
+  /** 切换置顶态:置顶后失焦不隐藏,方便截图 */
+  const togglePin = useCallback(() => {
+    setPinned((prev) => {
+      const next = !prev;
+      invoke("set_pinned", { pinned: next });
+      return next;
+    });
+  }, []);
+
   /** dev Mock 面板用:注入模拟时间 + 涨幅跑 checkAlerts(spec §8.2) */
   const runMockCheck = useCallback(
     async (mockTime: Date | null, overrides: Map<string, number>) => {
@@ -202,6 +213,13 @@ export default function App() {
       <header className="app-header">
         <span className="app-title">自选基金</span>
         <div className="header-actions">
+          <button
+            className={`icon-btn ${pinned ? "icon-btn-active" : ""}`}
+            onClick={togglePin}
+            title={pinned ? "已置顶(失焦不隐藏),点击取消" : "置顶窗口(失焦不隐藏,方便截图)"}
+          >
+            ↑
+          </button>
           <button
             className="icon-btn"
             onClick={() => refresh()}

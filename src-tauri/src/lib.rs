@@ -1,6 +1,7 @@
 // 状态栏基金 - Tauri 主进程
 // 职责:Tray 状态栏图标、左键点击 toggle 悬浮窗并定位、右键菜单(退出)、运行时改标题
 
+use std::sync::{Arc, Mutex};
 use tauri::{
     Manager,
     menu::{Menu, MenuItem},
@@ -34,6 +35,14 @@ fn set_tray_alert(app: tauri::AppHandle, active: bool) {
             let _ = tray.set_icon(app.default_window_icon().cloned());
             let _ = tray.set_icon_as_template(true);
         }
+    }
+}
+
+/// 前端调用:切换"图钉"固定状态。固定后失焦不自动隐藏,方便按截图快捷键。
+#[tauri::command]
+fn set_pinned(app: tauri::AppHandle, pinned: bool) {
+    if let Some(state) = app.try_state::<Arc<Mutex<bool>>>() {
+        *state.lock().unwrap() = pinned;
     }
 }
 
@@ -82,7 +91,7 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![set_tray_title, set_tray_alert])
+        .invoke_handler(tauri::generate_handler![set_tray_title, set_tray_alert, set_pinned])
         .setup(|app| {
             #[cfg(debug_assertions)]
             {
@@ -137,17 +146,23 @@ pub fn run() {
                 .build(app)?;
             app.manage(tray);
 
-            // 失焦自动隐藏(类 menubar 体验)。截图模式(MF_SCREENSHOT)下居中显示且不隐藏
+            // 失焦自动隐藏(类 menubar 体验)。截图模式(MF_SCREENSHOT)下居中显示且不隐藏。
+            // "图钉"固定态(set_pinned 命令可切换)时失焦也不隐藏,方便按截图快捷键。
             if let Some(window) = app.get_webview_window("main") {
                 if std::env::var("MF_SCREENSHOT").as_deref() == Ok("1") {
                     let _ = window.show();
                     let _ = window.center();
                     let _ = window.set_focus();
                 } else {
+                    let pinned = Arc::new(Mutex::new(false));
+                    app.manage(pinned.clone());
                     let win_clone = window.clone();
                     window.on_window_event(move |event| {
                         if let tauri::WindowEvent::Focused(false) = event {
-                            let _ = win_clone.hide();
+                            let is_pinned = *pinned.lock().unwrap();
+                            if !is_pinned {
+                                let _ = win_clone.hide();
+                            }
                         }
                     });
                 }
