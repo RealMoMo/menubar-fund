@@ -1,5 +1,8 @@
 // 基金相关类型定义
 
+/** 资产类型 */
+export type AssetKind = "fund" | "index";
+
 /** 单个净值点 */
 export interface NetWorthPoint {
   /** 时间戳 (ms) */
@@ -24,6 +27,8 @@ export interface FundItem {
   code: string;
   name: string;
   addedAt: number;
+  /** 资产类型,缺省="fund"(老数据兼容)。指数时 code 存 secid 如 "1.000001" */
+  kind?: AssetKind;
   /** 覆盖全局涨超阈值(%),null=该基金关此方向。仅 alertOverride=true 时生效 */
   alertUp?: number | null;
   /** 覆盖全局跌超阈值(%),null=该基金关此方向。仅 alertOverride=true 时生效 */
@@ -77,6 +82,8 @@ export interface FundEstimate {
 
 /** 基金详情(pingzhongdata 解析出的完整数据) */
 export interface FundDetail {
+  /** 资产类型标识,永远为 "fund" */
+  kind: "fund";
   code: string;
   name: string;
   /** 是否货币基金 */
@@ -110,6 +117,43 @@ export interface FundDetail {
   estimate?: FundEstimate;
   /** 持仓股实时行情(code -> quote),详情页用 */
   quotes?: Map<string, StockQuote>;
+}
+
+/** 指数 K 线的一根(结构与 NetWorthPoint 兼容,走势图可复用) */
+export interface IndexKlinePoint {
+  /** 时间戳 (ms,UTC+8 当地零点) */
+  x: number;
+  /** 收盘点位 */
+  y: number;
+  /** 当日涨跌幅 (%) —— 由相邻收盘价推算,首根为 0 */
+  equityReturn: number;
+}
+
+/** 指数详情(push2 接口解析) */
+export interface IndexDetail {
+  /** 资产类型标识,永远为 "index" */
+  kind: "index";
+  /** secid,如 "1.000001" */
+  code: string;
+  name: string;
+  /** 最新点位 */
+  price: number;
+  /** 涨跌幅 (%) */
+  changePct: number;
+  /** 今开 */
+  open: number;
+  /** 最高 */
+  high: number;
+  /** 最低 */
+  low: number;
+  /** 成交额(元) */
+  turnover?: number;
+  /** 行情时间戳(ms)。实时接口无显式时间,用 Date.now() 兜底 */
+  quoteTime: number;
+  /** 最新交易日(由 K 线最后一根日期确定,ms) */
+  tradeDate: number;
+  /** 历史日K(供详情页走势图),降级时可能为空数组 */
+  klines: IndexKlinePoint[];
 }
 
 /** 有语义的错误类型(spec §7.1) */
