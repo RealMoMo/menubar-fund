@@ -25,8 +25,9 @@ export default function App() {
   const [showMock, setShowMock] = useState(false);
   // 功能①:列表排序(默认按添加顺序,用户可拖拽重排)/搜索(临时 UI 态,不持久化)
   const [sortBy, setSortBy] = useState<SortBy>("added");
-  // 拖拽排序状态(仅 "added" 模式下启用)
-  const [dragCode, setDragCode] = useState<string | null>(null);
+  // 拖拽排序:dragCode 用 ref(同步,避免 setState 异步导致首次 dragover 读不到值
+  // 从而不 preventDefault、drop 不触发的经典 HTML5 drag 坑)
+  const dragCodeRef = useRef<string | null>(null);
   const [dragOverCode, setDragOverCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
@@ -255,42 +256,47 @@ export default function App() {
   const canDrag = sortBy === "added" && query.trim() === "";
   const handleDragStart = useCallback(
     (code: string) => (e: React.DragEvent) => {
-      setDragCode(code);
+      dragCodeRef.current = code; // ref 同步立即可用
+      // dataTransfer 也存一份(双保险,某些场景 dragover 时 ref 可能被重置)
+      try {
+        e.dataTransfer.setData("text/plain", code);
+      } catch {
+        /* ignore */
+      }
       e.dataTransfer.effectAllowed = "move";
     },
     []
   );
   const handleDragOver = useCallback(
     (code: string) => (e: React.DragEvent) => {
-      if (!dragCode || dragCode === code) return;
-      e.preventDefault(); // 允许 drop
+      const dragged = dragCodeRef.current;
+      if (!dragged || dragged === code) return;
+      // 必须 preventDefault 才能让 drop 触发(HTML5 drag 规范)
+      e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       setDragOverCode(code);
     },
-    [dragCode]
+    []
   );
   const handleDrop = useCallback(
     (code: string) => (e: React.DragEvent) => {
       e.preventDefault();
-      if (!dragCode || dragCode === code) {
-        setDragCode(null);
-        setDragOverCode(null);
-        return;
-      }
+      const dragged = dragCodeRef.current;
+      dragCodeRef.current = null;
+      setDragOverCode(null);
+      if (!dragged || dragged === code) return;
       // 在 funds 原始数组里找 index(不用 visibleFunds,避免过滤错位)
       const allFunds = useFundStore.getState().funds;
-      const from = allFunds.findIndex((f) => f.code === dragCode);
+      const from = allFunds.findIndex((f) => f.code === dragged);
       const to = allFunds.findIndex((f) => f.code === code);
       if (from !== -1 && to !== -1) {
         store.reorderFunds(from, to);
       }
-      setDragCode(null);
-      setDragOverCode(null);
     },
-    [dragCode, store]
+    [store]
   );
   const handleDragEnd = useCallback(() => {
-    setDragCode(null);
+    dragCodeRef.current = null;
     setDragOverCode(null);
   }, []);
 
