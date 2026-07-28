@@ -1,7 +1,7 @@
 // 阈值检查核心逻辑(spec §3)
 // 纯函数为主,便于单测;checkAlerts 编排副作用
 
-import type { FundDetail, FundItem } from "../types/fund";
+import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
 import type { Settings } from "../types/settings";
 import { now, hhmm, todayStr } from "./clock";
 import { isTradingDay } from "./holiday";
@@ -80,7 +80,7 @@ export function rollOverDayIfNeeded(today: string = todayStr()): boolean {
  * @param overrides dev-only:强制某基金 estGszl(测试用)
  */
 export async function checkAlerts(
-  map: Map<string, FundDetail | Error>,
+  map: Map<string, FundDetail | IndexDetail | Error>,
   overrides?: Map<string, number>
 ): Promise<void> {
   const store = useFundStore.getState();
@@ -136,11 +136,18 @@ export async function checkAlerts(
       continue;
     }
 
-    // 取估算涨幅(支持 dev override)
+    // 取涨跌幅:基金用盘中估算 estGszl(非交易时段无 estimate 则跳过),
+    // 指数用实时 changePct(7x24 有值)
     let pct = overrides?.get(fund.code);
-    if (pct == null) pct = val.estimate?.estGszl;
     if (pct == null) {
-      dbg(`${fund.code} 跳过: 无估算涨幅(非交易时段真实数据无 estimate)`);
+      if (val.kind === "index") {
+        pct = val.changePct;
+      } else {
+        pct = val.estimate?.estGszl;
+      }
+    }
+    if (pct == null) {
+      dbg(`${fund.code} 跳过: 无涨跌幅数据`);
       continue;
     }
 

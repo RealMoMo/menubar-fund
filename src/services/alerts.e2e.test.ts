@@ -24,7 +24,7 @@ vi.mock("@tauri-apps/plugin-http", () => ({
 import { checkAlerts } from "./alerts";
 import { setMockNow } from "./clock";
 import { useFundStore } from "../store/fundStore";
-import type { FundDetail, FundItem } from "../types/fund";
+import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
 import { DEFAULT_SETTINGS } from "../types/settings";
 
 /** 2026-07-23 周四(交易日)的指定时分 */
@@ -52,8 +52,8 @@ function mkDetail(code: string, name: string, estGszl: number): FundDetail {
 /** 构造基金详情 map(全为成功 FundDetail) */
 function mkMap(
   items: Array<{ code: string; name: string; estGszl: number }>
-): Map<string, FundDetail | Error> {
-  const m = new Map<string, FundDetail | Error>();
+): Map<string, FundDetail | IndexDetail | Error> {
+  const m = new Map<string, FundDetail | IndexDetail | Error>();
   for (const it of items) m.set(it.code, mkDetail(it.code, it.name, it.estGszl));
   return m;
 }
@@ -164,7 +164,7 @@ describe("checkAlerts 端到端业务路径 (spec §10.1)", () => {
     setMockNow(mkDate(11, 0));
     const d = mkDetail("110011", "易方达蓝筹", 5.0);
     d.estimate = undefined; // 无估算
-    const map = new Map<string, FundDetail | Error>([["110011", d]]);
+    const map = new Map<string, FundDetail | IndexDetail | Error>([["110011", d]]);
     await checkAlerts(map);
     expect(sentNotifications).toHaveLength(0);
   });
