@@ -146,6 +146,7 @@ export function parsePingzhongdata(text: string, code: string): FundDetail {
   });
 
   return {
+    kind: "fund",
     code,
     name,
     isHB,

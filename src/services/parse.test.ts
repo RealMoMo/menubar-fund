@@ -26,6 +26,7 @@ describe("parsePingzhongdata", () => {
     expect(detail.syl1y).toBe(-0.14);
     expect(detail.syl3y).toBe(28.9);
     expect(detail.syl6y).toBe(21.02);
+    expect(detail.kind).toBe("fund");
   });
 
   it("提取最新净值与收益率", () => {

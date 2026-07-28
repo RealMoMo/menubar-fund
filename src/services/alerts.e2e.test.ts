@@ -35,6 +35,7 @@ function mkDate(h: number, m: number): Date {
 /** 构造一个带估算涨幅的 FundDetail */
 function mkDetail(code: string, name: string, estGszl: number): FundDetail {
   return {
+    kind: "fund",
     code,
     name,
     isHB: false,

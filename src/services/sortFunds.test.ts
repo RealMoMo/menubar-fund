@@ -14,6 +14,7 @@ function mkDetail(
   return [
     code,
     {
+      kind: "fund",
       code,
       name: code,
       isHB: false,
