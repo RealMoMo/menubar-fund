@@ -740,3 +740,10 @@ button {
   z-index: 1;
 }
 
+
+/* 估算准确度双线对比图(spec §功能②升级) */
+.accuracy-chart {
+  width: 100%;
+  height: 180px;
+  margin: 8px 0;
+}

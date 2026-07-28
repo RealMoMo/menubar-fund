@@ -71,14 +71,105 @@ function MetricsCards({ points }: { points: NetWorthPoint[] }) {
   );
 }
 
-/** 功能②:估算准确度分区 —— 汇总卡(平均/最大偏差) + 对照表(最近10条) */
+/** 功能②:估算准确度分区 —— 汇总卡(平均/最大偏差) + 双线对比图 + 对照表(最近10条) */
 function AccuracySection({ history }: { history: EstimateSnapshot[] }) {
   const stats = accuracyStats(history)!;
+  const chartRef = useRef<HTMLDivElement>(null);
+  const chartInstance = useRef<echarts.ECharts | null>(null);
+
   // 取最近10条同时有 estGszl 和 actualReturn 的快照(倒序=最新在前)
   const rows = history
     .filter((s) => s.actualReturn !== undefined)
     .slice(-10)
     .reverse();
+
+  // 画双线对比图:估算涨幅(蓝) vs 实际涨幅(涨红跌绿)。数据不足(完整序列<2)不画
+  const chartData = useMemo(() => {
+    // 按时间升序,包含所有快照(实际值缺失用 null 断开)
+    const sorted = [...history].sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      dates: sorted.map((s) => s.date.slice(5)),
+      est: sorted.map((s) => Number(s.estGszl?.toFixed(2))),
+      actual: sorted.map((s) =>
+        s.actualReturn === undefined ? null : Number(s.actualReturn.toFixed(2))
+      ),
+    };
+  }, [history]);
+
+  useEffect(() => {
+    if (!chartRef.current || chartData.dates.length < 2) return;
+    if (!chartInstance.current) {
+      chartInstance.current = echarts.init(chartRef.current);
+    }
+    const chart = chartInstance.current;
+    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const lineColor = "#86868b"; // 估算线:中性灰(辅助参考)
+    chart.setOption({
+      grid: { left: 36, right: 12, top: 24, bottom: 28 },
+      legend: {
+        data: ["估算涨幅", "实际涨幅"],
+        top: 0,
+        itemWidth: 12,
+        itemHeight: 8,
+        textStyle: { color: isDark ? "#98989d" : "#86868b", fontSize: 10 },
+      },
+      tooltip: {
+        trigger: "axis",
+        valueFormatter: (v: any) => (v == null ? "无数据" : `${v > 0 ? "+" : ""}${v}%`),
+      },
+      xAxis: {
+        type: "category",
+        data: chartData.dates,
+        axisLabel: { color: isDark ? "#98989d" : "#86868b", fontSize: 10 },
+        axisLine: { lineStyle: { color: isDark ? "#3a3a3c" : "#d2d2d7" } },
+      },
+      yAxis: {
+        type: "value",
+        axisLabel: {
+          color: isDark ? "#98989d" : "#86868b",
+          fontSize: 10,
+          formatter: "{value}%",
+        },
+        splitLine: { lineStyle: { color: isDark ? "#3a3a3c" : "#e5e5ea" } },
+      },
+      series: [
+        {
+          name: "估算涨幅",
+          type: "line",
+          data: chartData.est,
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 5,
+          lineStyle: { width: 1.5, color: lineColor, type: "dashed" },
+          itemStyle: { color: lineColor },
+          connectNulls: true, // 估算序列通常完整
+        },
+        {
+          name: "实际涨幅",
+          type: "line",
+          data: chartData.actual,
+          smooth: true,
+          symbol: "circle",
+          symbolSize: 6,
+          lineStyle: { width: 2, color: "#e2453c" }, // 涨红(主色),用项目 --up
+          itemStyle: { color: "#e2453c" },
+          connectNulls: false, // 实际值缺失时断开,提示"那天还没数据"
+        },
+      ],
+    });
+    chart.resize();
+  }, [chartData]);
+
+  useEffect(() => {
+    const handler = () => chartInstance.current?.resize();
+    window.addEventListener("resize", handler);
+    return () => {
+      window.removeEventListener("resize", handler);
+      chartInstance.current?.dispose();
+      chartInstance.current = null;
+    };
+  }, []);
+
   return (
     <div className="detail-section">
       <h4>
@@ -95,6 +186,9 @@ function AccuracySection({ history }: { history: EstimateSnapshot[] }) {
           <span className="metric-value">{stats.maxAbsDev.toFixed(2)}%</span>
         </div>
       </div>
+      {chartData.dates.length >= 2 && (
+        <div ref={chartRef} className="accuracy-chart" />
+      )}
       <div className="nav-table-wrap">
         <table className="holdings-table">
           <thead>
