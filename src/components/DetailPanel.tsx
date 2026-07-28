@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as echarts from "echarts";
-import type { FundDetail, NetWorthPoint } from "../types/fund";
+import type { FundDetail, IndexDetail, NetWorthPoint } from "../types/fund";
 import { fetchFundDetail } from "../services/fundApi";
+import { fetchIndexDetail } from "../services/indexApi";
 import { useFundStore } from "../store/fundStore";
 import type { EstimateSnapshot } from "../store/fundStore";
 import {
@@ -69,6 +70,76 @@ function MetricsCards({ points }: { points: NetWorthPoint[] }) {
       </div>
     </div>
   );
+}
+
+/** 指数走势图(基于 IndexKlinePoint,结构与 NetWorthPoint 兼容) */
+function IndexChart({ points }: { points: NetWorthPoint[] }) {
+  const chartRef = useRef<HTMLDivElement>(null);
+  const chartInstance = useRef<echarts.ECharts | null>(null);
+
+  useEffect(() => {
+    if (!chartRef.current || points.length === 0) return;
+    if (!chartInstance.current) {
+      chartInstance.current = echarts.init(chartRef.current);
+    }
+    const chart = chartInstance.current;
+    const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+    chart.setOption({
+      grid: { left: 40, right: 12, top: 16, bottom: 28 },
+      xAxis: {
+        type: "category",
+        data: points.map((p) => formatDate(p.x).slice(5)),
+        axisLabel: { color: isDark ? "#98989d" : "#86868b", fontSize: 10 },
+        axisLine: { lineStyle: { color: isDark ? "#3a3a3c" : "#d2d2d7" } },
+      },
+      yAxis: {
+        type: "value",
+        scale: true,
+        axisLabel: { color: isDark ? "#98989d" : "#86868b", fontSize: 10 },
+        splitLine: { lineStyle: { color: isDark ? "#3a3a3c" : "#e5e5ea" } },
+      },
+      series: [
+        {
+          type: "line",
+          data: points.map((p) => p.y),
+          showSymbol: false,
+          smooth: true,
+          lineStyle: { width: 1.5, color: "#0071e3" },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: "rgba(0,113,227,0.2)" },
+              { offset: 1, color: "rgba(0,113,227,0)" },
+            ]),
+          },
+        },
+      ],
+      tooltip: {
+        trigger: "axis",
+        formatter: (params: any) => {
+          const p = points[params[0].dataIndex];
+          if (!p) return "";
+          return `${formatDate(p.x)}<br/>点位: ${p.y.toFixed(2)}`;
+        },
+      },
+    });
+    chart.resize();
+  }, [points]);
+
+  useEffect(() => {
+    const handler = () => chartInstance.current?.resize();
+    window.addEventListener("resize", handler);
+    return () => {
+      window.removeEventListener("resize", handler);
+      chartInstance.current?.dispose();
+      chartInstance.current = null;
+    };
+  }, []);
+
+  if (points.length === 0) {
+    return <div className="empty-hint">暂无历史数据</div>;
+  }
+  return <div ref={chartRef} className="detail-chart" />;
 }
 
 /** 功能②:估算准确度分区 —— 汇总卡(平均/最大偏差) + 双线对比图 + 对照表(最近10条) */
@@ -226,14 +297,19 @@ function AccuracySection({ history }: { history: EstimateSnapshot[] }) {
 }
 
 export function DetailPanel({ code, onClose }: DetailPanelProps) {
-  const detail = useFundStore((s) => s.details.get(code)) as FundDetail | undefined;
+  const detail = useFundStore((s) => s.details.get(code)) as
+    | FundDetail
+    | IndexDetail
+    | undefined;
   const errorMsg = useFundStore((s) => s.errors.get(code));
   // 功能②:本基金的估算历史快照(收盘后回填实际值,用于估算准确度分析)
   const estimateHistory = useFundStore((s) => s.estimateHistory[code] ?? []);
   // 单基金阈值 override 配置(spec §7.3)
   const fundItem = useFundStore((s) => s.funds.find((f) => f.code === code));
   const setFundAlert = useFundStore((s) => s.setFundAlert);
-  const [localDetail, setLocalDetail] = useState<FundDetail | undefined>(detail);
+  const [localDetail, setLocalDetail] = useState<
+    FundDetail | IndexDetail | undefined
+  >(detail);
   const [loading, setLoading] = useState(!detail);
   const [error, setError] = useState<string | null>(null);
   const [range, setRange] = useState<Range>("3m");
@@ -245,14 +321,17 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
 
   const data = localDetail ?? detail;
 
-  // 走势图区间点:从 useEffect 提到 useMemo,供图表与指标卡共用(功能③)
+  // 走势图区间点:基金用 netWorthTrend,指数用 klines(功能③)
   const points = useMemo(() => {
     if (!data) return [];
     const cutoff = Date.now() - RANGE_DAYS[range] * 86400000;
+    if (data.kind === "index") {
+      return data.klines.filter((p) => p.x >= cutoff);
+    }
     return data.netWorthTrend.filter((p) => p.x >= cutoff);
   }, [data, range]);
 
-  // 若 store 里没有完整详情(列表精简数据其实也是完整 FundDetail),主动拉一次
+  // 若 store 里没有完整详情,主动拉一次(按 kind 调对应 API)
   useEffect(() => {
     if (detail) {
       setLocalDetail(detail);
@@ -263,7 +342,10 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     (async () => {
       setLoading(true);
       try {
-        const d = await fetchFundDetail(code);
+        const item = useFundStore.getState().funds.find((f) => f.code === code);
+        const d = item?.kind === "index"
+          ? await fetchIndexDetail(code)
+          : await fetchFundDetail(code);
         if (!cancelled) {
           setLocalDetail(d);
           setError(null);
@@ -367,6 +449,125 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     );
   }
 
+  // 指数分支:独立 UI,提前 return(隐藏基金专属区块)
+  if (data.kind === "index") {
+    const idx = data;
+    const itr = trend(idx.changePct);
+    const rangePoints = points;
+
+    return (
+      <div className="detail-overlay" onClick={onClose}>
+        <div className="detail-panel" onClick={(e) => e.stopPropagation()}>
+          <div className="detail-header">
+            <div>
+              <span className="detail-name">{idx.name}</span>
+              <span className="detail-code">{idx.code}</span>
+            </div>
+            <button className="icon-btn" onClick={onClose}>✕</button>
+          </div>
+          <div className="detail-body">
+            <div className="detail-value-row">
+              <span className="detail-value">{idx.price.toFixed(2)}</span>
+              <span className={`fund-return fund-return-${itr}`}>
+                {formatPercent(idx.changePct)}
+              </span>
+              <span className="detail-date">{formatDate(idx.tradeDate)}</span>
+            </div>
+
+            <div className="detail-value-hint">指数点位</div>
+
+            {/* 今日开高低 */}
+            <div className="detail-syl">
+              {([
+                ["今开", idx.open],
+                ["最高", idx.high],
+                ["最低", idx.low],
+              ] as [string, number][]).map(([label, val]) => (
+                <div key={label} className="syl-item">
+                  <span className="syl-label">{label}</span>
+                  <span className="syl-value">{val.toFixed(2)}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* 区间指标卡(复用,基于 kline) */}
+            {idx.klines.length > 0 && <MetricsCards points={rangePoints} />}
+
+            <div className="detail-chart-toolbar">
+              {(["1m", "3m", "1y", "all"] as Range[]).map((r) => (
+                <button
+                  key={r}
+                  className={`range-btn ${range === r ? "range-btn-active" : ""}`}
+                  onClick={() => setRange(r)}
+                >
+                  {r === "1m" ? "近1月" : r === "3m" ? "近3月" : r === "1y" ? "近1年" : "全部"}
+                </button>
+              ))}
+            </div>
+            <IndexChart points={rangePoints} />
+
+            {/* 涨跌提醒 override(复用基金同样的逻辑) */}
+            <div className="detail-section">
+              <h4>涨跌提醒</h4>
+              <div className="setting-row">
+                <label className="setting-label">单独设置</label>
+                <input
+                  type="checkbox"
+                  checked={fundItem?.alertOverride ?? false}
+                  onChange={(e) =>
+                    setFundAlert(code, { alertOverride: e.target.checked })
+                  }
+                />
+                <span className="setting-sublabel">
+                  {fundItem?.alertOverride
+                    ? "（使用本指数阈值）"
+                    : "（关闭=跟随全局）"}
+                </span>
+              </div>
+              {fundItem?.alertOverride && (
+                <>
+                  <div className="setting-row">
+                    <label className="setting-label">涨超 (%)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      min="0"
+                      value={fundItem.alertUp ?? ""}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setFundAlert(code, {
+                          alertUp: v === "" ? null : Math.max(0, Number(v)),
+                        });
+                      }}
+                      placeholder="留空=不报"
+                    />
+                  </div>
+                  <div className="setting-row">
+                    <label className="setting-label">跌超 (%)</label>
+                    <input
+                      type="number"
+                      step="0.1"
+                      max="0"
+                      value={fundItem.alertDown ?? ""}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        setFundAlert(code, {
+                          alertDown: v === "" ? null : Math.min(0, Number(v)),
+                        });
+                      }}
+                      placeholder="留空=不报"
+                    />
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 以下为基金分支(原逻辑)
   const ret = data.equityReturn;
   const tr = trend(ret);
 
