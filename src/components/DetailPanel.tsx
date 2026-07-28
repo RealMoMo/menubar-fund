@@ -500,21 +500,32 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
               ))}
             </div>
 
-            {/* 区间指标卡(复用,基于 kline) */}
-            {idx.klines.length > 0 && <MetricsCards points={rangePoints} />}
+            {/* 区间指标卡(复用,基于 kline)。需 ≥2 根才能算区间收益/回撤 */}
+            {idx.klines.length >= 2 && <MetricsCards points={rangePoints} />}
 
-            <div className="detail-chart-toolbar">
-              {(["1m", "3m", "1y", "all"] as Range[]).map((r) => (
-                <button
-                  key={r}
-                  className={`range-btn ${range === r ? "range-btn-active" : ""}`}
-                  onClick={() => setRange(r)}
-                >
-                  {r === "1m" ? "近1月" : r === "3m" ? "近3月" : r === "1y" ? "近1年" : "全部"}
-                </button>
-              ))}
-            </div>
-            <IndexChart points={rangePoints} />
+            {idx.klines.length >= 2 ? (
+              <>
+                <div className="detail-chart-toolbar">
+                  {(["1m", "3m", "1y", "all"] as Range[]).map((r) => (
+                    <button
+                      key={r}
+                      className={`range-btn ${range === r ? "range-btn-active" : ""}`}
+                      onClick={() => setRange(r)}
+                    >
+                      {r === "1m" ? "近1月" : r === "3m" ? "近3月" : r === "1y" ? "近1年" : "全部"}
+                    </button>
+                  ))}
+                </div>
+                <IndexChart points={rangePoints} />
+              </>
+            ) : (
+              <div className="detail-section">
+                <h4>历史走势</h4>
+                <div className="empty-hint">
+                  暂无历史数据(美股/海外指数历史K线数据源暂不支持)
+                </div>
+              </div>
+            )}
 
             {/* 涨跌提醒 override(复用基金同样的逻辑) */}
             <div className="detail-section">
