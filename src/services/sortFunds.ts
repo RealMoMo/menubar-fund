@@ -3,7 +3,7 @@
 
 import type { FundItem, FundDetail, IndexDetail } from "../types/fund";
 
-export type SortBy = "est" | "day" | "year";
+export type SortBy = "added" | "est" | "day" | "year";
 
 /**
  * 取排序数值。无值返回 -Infinity 排末尾。
@@ -31,17 +31,23 @@ export function sortValue(
       return detail?.equityReturn ?? -Infinity;
     case "year":
       return detail?.syl1n ?? -Infinity;
+    case "added":
+      // "added" 由 sortFunds 提前处理,不会走到这里;兜底返回 -Infinity
+      return -Infinity;
   }
 }
 
 /**
  * 排序(纯函数,不改原数组)。降序,缺值排末尾。
+ * sortBy="added" 时保持原数组顺序(按添加顺序),供用户拖拽自定义排序后保持。
  */
 export function sortFunds(
   funds: FundItem[],
   details: Map<string, FundDetail | IndexDetail>,
   sortBy: SortBy
 ): FundItem[] {
+  // "added": 不排序,按 funds 原始顺序(即添加顺序/拖拽后的顺序)
+  if (sortBy === "added") return [...funds];
   return [...funds].sort(
     (a, b) => sortValue(b, details.get(b.code), sortBy) - sortValue(a, details.get(a.code), sortBy)
   );

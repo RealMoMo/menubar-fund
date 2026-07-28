@@ -798,3 +798,15 @@ button {
   background: var(--bg-secondary);
   color: var(--text-secondary);
 }
+
+/* 拖拽排序(仅"默认"排序模式) */
+.fund-row[draggable="true"] {
+  cursor: grab;
+}
+.fund-row[draggable="true"]:active {
+  cursor: grabbing;
+}
+.fund-row-dragover {
+  border-top: 2px solid var(--accent);
+  margin-top: -2px;
+}

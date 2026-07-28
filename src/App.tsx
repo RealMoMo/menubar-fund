@@ -23,8 +23,11 @@ export default function App() {
   const [detailCode, setDetailCode] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
   const [showMock, setShowMock] = useState(false);
-  // 功能①:列表排序(默认估涨)/搜索(临时 UI 态,不持久化)
-  const [sortBy, setSortBy] = useState<SortBy>("est");
+  // 功能①:列表排序(默认按添加顺序,用户可拖拽重排)/搜索(临时 UI 态,不持久化)
+  const [sortBy, setSortBy] = useState<SortBy>("added");
+  // 拖拽排序状态(仅 "added" 模式下启用)
+  const [dragCode, setDragCode] = useState<string | null>(null);
+  const [dragOverCode, setDragOverCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
   const [pinned, setPinned] = useState(false);
@@ -248,6 +251,49 @@ export default function App() {
     [store, detailCode]
   );
 
+  // ---- 拖拽排序(仅 "added" 模式) ----
+  const canDrag = sortBy === "added" && query.trim() === "";
+  const handleDragStart = useCallback(
+    (code: string) => (e: React.DragEvent) => {
+      setDragCode(code);
+      e.dataTransfer.effectAllowed = "move";
+    },
+    []
+  );
+  const handleDragOver = useCallback(
+    (code: string) => (e: React.DragEvent) => {
+      if (!dragCode || dragCode === code) return;
+      e.preventDefault(); // 允许 drop
+      e.dataTransfer.dropEffect = "move";
+      setDragOverCode(code);
+    },
+    [dragCode]
+  );
+  const handleDrop = useCallback(
+    (code: string) => (e: React.DragEvent) => {
+      e.preventDefault();
+      if (!dragCode || dragCode === code) {
+        setDragCode(null);
+        setDragOverCode(null);
+        return;
+      }
+      // 在 funds 原始数组里找 index(不用 visibleFunds,避免过滤错位)
+      const allFunds = useFundStore.getState().funds;
+      const from = allFunds.findIndex((f) => f.code === dragCode);
+      const to = allFunds.findIndex((f) => f.code === code);
+      if (from !== -1 && to !== -1) {
+        store.reorderFunds(from, to);
+      }
+      setDragCode(null);
+      setDragOverCode(null);
+    },
+    [dragCode, store]
+  );
+  const handleDragEnd = useCallback(() => {
+    setDragCode(null);
+    setDragOverCode(null);
+  }, []);
+
   return (
     <div className="app">
       <header className="app-header" onMouseDown={onHeaderMouseDown}>
@@ -322,6 +368,7 @@ export default function App() {
         <div className="list-toolbar">
           {(
             [
+              ["added", "默认"],
               ["est", "估涨"],
               ["day", "日涨"],
               ["year", "1年"],
@@ -356,9 +403,15 @@ export default function App() {
               detail={details.get(item.code)}
               errorMsg={errors.get(item.code)}
               active={activeCode === item.code}
+              draggable={canDrag}
               onSelect={() => store.setActiveCode(item.code)}
               onOpenDetail={() => setDetailCode(item.code)}
               onRemove={() => handleRemove(item.code)}
+              onDragStart={handleDragStart(item.code)}
+              onDragOver={handleDragOver(item.code)}
+              onDrop={handleDrop(item.code)}
+              onDragEnd={handleDragEnd}
+              dragOver={dragOverCode === item.code}
             />
           ))
         )}

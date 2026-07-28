@@ -51,6 +51,17 @@ describe("sortValue 取排序数值", () => {
 });
 
 describe("sortFunds 排序", () => {
+  it("'added' 保持原始顺序(不按涨跌排)", () => {
+    const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
+    const details = new Map([
+      mkDetail("A", { equityReturn: 1 }),
+      mkDetail("B", { equityReturn: 5 }), // 涨最多
+      mkDetail("C", { equityReturn: 3 }),
+    ]);
+    // added 模式下应保持 A,B,C 顺序,而不是按涨幅排成 B,C,A
+    const sorted = sortFunds(funds, details, "added");
+    expect(sorted.map((f) => f.code)).toEqual(["A", "B", "C"]);
+  });
   it("降序,缺值排末尾", () => {
     const funds = [mkFund("A", "A"), mkFund("B", "B"), mkFund("C", "C")];
     const details = new Map([
