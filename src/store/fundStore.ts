@@ -3,7 +3,7 @@
 // 持久化:手动 hydrate 到 Tauri store(spec §8)
 
 import { create } from "zustand";
-import type { FundDetail, FundItem } from "../types/fund";
+import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
 import type { Settings } from "../types/settings";
 import type { HolidayEntry } from "../types/holiday";
 import { DEFAULT_SETTINGS } from "../types/settings";
@@ -45,8 +45,8 @@ const DEFAULT_STATE: PersistedState = {
 };
 
 interface FundStore extends PersistedState {
-  /** 各基金最新详情缓存(code -> detail) */
-  details: Map<string, FundDetail>;
+  /** 各资产最新详情缓存(code -> FundDetail | IndexDetail) */
+  details: Map<string, FundDetail | IndexDetail>;
   /** 最后成功刷新时间(ms) */
   lastRefreshAt: number;
   /** 是否正在刷新 */
@@ -65,9 +65,11 @@ interface FundStore extends PersistedState {
 
   // 动作
   addFund: (item: FundItem) => void;
+  /** 批量添加预设指数(去重,kind="index") */
+  addIndices: (items: Array<{ secid: string; name: string }>) => void;
   removeFund: (code: string) => void;
   setActiveCode: (code: string | null) => void;
-  setDetails: (map: Map<string, FundDetail | Error>) => void;
+  setDetails: (map: Map<string, FundDetail | IndexDetail | Error>) => void;
   setRefreshing: (v: boolean) => void;
   setRefreshInterval: (sec: number) => void;
   setCarousel: (enabled: boolean) => void;
@@ -128,6 +130,24 @@ export const useFundStore = create<FundStore>((set, get) => ({
       return { funds, activeCode };
     }),
 
+  addIndices: (items) =>
+    set((s) => {
+      const existing = new Set(s.funds.map((f) => f.code));
+      const toAdd = items.filter((it) => !existing.has(it.secid));
+      if (toAdd.length === 0) return s;
+      const funds = [
+        ...s.funds,
+        ...toAdd.map((it) => ({
+          code: it.secid,
+          name: it.name,
+          addedAt: Date.now(),
+          kind: "index" as const,
+        })),
+      ];
+      const activeCode = s.activeCode ?? funds[0].code;
+      return { funds, activeCode };
+    }),
+
   removeFund: (code) =>
     set((s) => {
       const funds = s.funds.filter((f) => f.code !== code);
@@ -146,7 +166,7 @@ export const useFundStore = create<FundStore>((set, get) => ({
 
   setDetails: (map) =>
     set(() => {
-      const details = new Map<string, FundDetail>();
+      const details = new Map<string, FundDetail | IndexDetail>();
       const errors = new Map<string, string>();
       for (const [code, val] of map) {
         if (val instanceof Error) {
@@ -274,7 +294,8 @@ export const useFundStore = create<FundStore>((set, get) => ({
 
   hydrate: (state) =>
     set((s) => ({
-      funds: state.funds ?? [],
+      // 老数据缺 kind 视为 fund(spec §4.2 兼容)
+      funds: (state.funds ?? []).map((f) => ({ ...f, kind: f.kind ?? "fund" })),
       activeCode: state.activeCode ?? null,
       // 老数据可能缺 alert* 字段:用默认值兜底,再用老数据覆盖已有字段
       settings: { ...DEFAULT_SETTINGS, ...s.settings, ...state.settings },
