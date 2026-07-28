@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { FundCandidate, FundDetail, IndexDetail } from "./types/fund";
 import { fetchFundCandidates, fetchFundDetails } from "./services/fundApi";
 import { fetchIndexDetails } from "./services/indexApi";
@@ -147,6 +148,18 @@ export default function App() {
     });
   }, []);
 
+  /** 拖动无标题栏窗口:CSS 的 -webkit-app-region:drag 在 decorations:false 下不可靠,
+   *  改用 startDragging() 手动触发。只在 header 非按钮区按下时生效。 */
+  const onHeaderMouseDown = useCallback(
+    (e: React.MouseEvent) => {
+      // 左键 + 目标不是按钮(按钮自己处理 click)才拖动
+      if (e.button === 0 && !(e.target as HTMLElement).closest("button")) {
+        getCurrentWindow().startDragging();
+      }
+    },
+    []
+  );
+
   /** dev Mock 面板用:注入模拟时间 + 涨幅跑 checkAlerts(spec §8.2) */
   const runMockCheck = useCallback(
     async (mockTime: Date | null, overrides: Map<string, number>) => {
@@ -237,7 +250,7 @@ export default function App() {
 
   return (
     <div className="app">
-      <header className="app-header">
+      <header className="app-header" onMouseDown={onHeaderMouseDown}>
         <span className="app-title">自选行情</span>
         <div className="header-actions">
           <button
