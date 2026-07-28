@@ -27,6 +27,9 @@ interface DetailPanelProps {
 
 type Range = "1m" | "3m" | "1y" | "all";
 
+/** 模块级空数组常量:estimateHistory 选择器兜底用,避免每次 render 新建引用 */
+const EMPTY_HISTORY: EstimateSnapshot[] = [];
+
 const RANGE_DAYS: Record<Range, number> = {
   "1m": 30,
   "3m": 90,
@@ -303,7 +306,9 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     | undefined;
   const errorMsg = useFundStore((s) => s.errors.get(code));
   // 功能②:本基金的估算历史快照(收盘后回填实际值,用于估算准确度分析)
-  const estimateHistory = useFundStore((s) => s.estimateHistory[code] ?? []);
+  // 注意:不能用 `?? []`,否则指数(无 estimateHistory)每次 render 得到新空数组引用,
+  // 触发 zustand 重渲染 → 死循环(React #185)。用模块级常量空数组。
+  const estimateHistory = useFundStore((s) => s.estimateHistory[code] ?? EMPTY_HISTORY);
   // 单基金阈值 override 配置(spec §7.3)
   const fundItem = useFundStore((s) => s.funds.find((f) => f.code === code));
   const setFundAlert = useFundStore((s) => s.setFundAlert);
@@ -332,8 +337,12 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
   }, [data, range]);
 
   // 若 store 里没有完整详情,主动拉一次(按 kind 调对应 API)
+  // 依赖只用 [code, hasStoreDetail]:hasStoreDetail 是布尔值(detail 是否存在),
+  // 避免 detail 对象引用随每次刷新变化导致重复触发(spec: 原 [code, detail] 在指数
+  // 后台刷新时 detail 引用频繁变,触发 setLocalDetail → 重渲染 → 死循环 React #185)
+  const hasStoreDetail = !!detail;
   useEffect(() => {
-    if (detail) {
+    if (hasStoreDetail) {
       setLocalDetail(detail);
       setLoading(false);
       return;
@@ -359,7 +368,8 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     return () => {
       cancelled = true;
     };
-  }, [code, detail]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [code, hasStoreDetail]);
 
   // 绘制净值走势图
   useEffect(() => {
