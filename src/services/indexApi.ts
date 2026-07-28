@@ -3,6 +3,7 @@
 
 import type { IndexDetail, IndexKlinePoint } from "../types/fund";
 import { FundNotFoundError } from "../types/fund";
+import { fetchJson } from "./http";
 
 /** 实时行情接口返回结构(push2.eastmoney.com/api/qt/stock/get) */
 interface IndexQuoteResponse {
@@ -90,4 +91,104 @@ export function parseIndexKlineResponse(raw: unknown): IndexKlinePoint[] {
   const r = raw as IndexKlineResponse;
   if (!r || r.rc !== 0 || !r.data?.klines) return [];
   return parseIndexKlines(r.data.klines);
+}
+
+// ============ 网络拉取 ============
+
+const INDEX_QUOTE_URL = (secid: string) =>
+  `https://push2.eastmoney.com/api/qt/stock/get?secid=${secid}&fields=f43,f44,f45,f46,f47,f48,f57,f58,f170&fltt=2`;
+
+const INDEX_KLINE_URL = (secid: string, lmt: number) =>
+  `https://push2his.eastmoney.com/api/qt/stock/kline/get?secid=${secid}&klt=101&fqt=0&end=20500101&lmt=${lmt}&fields1=f1,f2,f3&fields2=f51,f52,f53,f54,f55,f56,f57`;
+
+/** 预设指数清单(secid 全部实测通过 2026-07-28) */
+export const PRESET_INDICES: ReadonlyArray<{
+  secid: string;
+  name: string;
+  market: "A股" | "港股" | "美股";
+}> = [
+  { secid: "1.000001", name: "上证指数", market: "A股" },
+  { secid: "0.399001", name: "深证成指", market: "A股" },
+  { secid: "0.399006", name: "创业板指", market: "A股" },
+  { secid: "1.000688", name: "科创50", market: "A股" },
+  { secid: "1.000300", name: "沪深300", market: "A股" },
+  { secid: "1.000016", name: "上证50", market: "A股" },
+  { secid: "1.000905", name: "中证500", market: "A股" },
+  { secid: "0.899050", name: "北证50", market: "A股" },
+  { secid: "100.HSI", name: "恒生指数", market: "港股" },
+  { secid: "124.HSTECH", name: "恒生科技", market: "港股" },
+  { secid: "100.DJIA", name: "道琼斯", market: "美股" },
+  { secid: "100.NDX", name: "纳斯达克", market: "美股" },
+  { secid: "100.SPX", name: "标普500", market: "美股" },
+];
+
+/**
+ * 拉单个指数:实时行情 + 近 N 根日K
+ * K 线失败不整体失败(降级为 klines=[])
+ */
+export async function fetchIndexDetail(secid: string, klineLimit = 90): Promise<IndexDetail> {
+  const quoteRaw = await fetchJson(INDEX_QUOTE_URL(secid), {
+    referer: "https://quote.eastmoney.com/",
+  });
+  const q = parseIndexQuote(quoteRaw, secid);
+
+  let klines: IndexKlinePoint[] = [];
+  let tradeDate = Date.now();
+  try {
+    const klineRaw = await fetchJson(INDEX_KLINE_URL(secid, klineLimit), {
+      referer: "https://quote.eastmoney.com/",
+    });
+    klines = parseIndexKlineResponse(klineRaw);
+    if (klines.length > 0) {
+      tradeDate = klines[klines.length - 1].x;
+    }
+  } catch (e) {
+    console.warn(`[fetchIndexDetail] ${secid} K线拉取失败(降级):`, e);
+  }
+
+  return {
+    kind: "index",
+    code: secid,
+    name: q.name,
+    price: q.price,
+    changePct: q.changePct,
+    open: q.open,
+    high: q.high,
+    low: q.low,
+    turnover: q.turnover,
+    quoteTime: Date.now(),
+    tradeDate,
+    klines,
+  };
+}
+
+/**
+ * 批量拉取指数(并发控制,单个失败不影响其它)
+ */
+export async function fetchIndexDetails(
+  secids: string[],
+  concurrency = 5
+): Promise<Map<string, IndexDetail | Error>> {
+  const result = new Map<string, IndexDetail | Error>();
+  const queue = [...secids];
+
+  async function worker() {
+    while (queue.length > 0) {
+      const secid = queue.shift();
+      if (!secid) break;
+      try {
+        const detail = await fetchIndexDetail(secid);
+        result.set(secid, detail);
+      } catch (e) {
+        result.set(secid, e instanceof Error ? e : new Error(String(e)));
+      }
+    }
+  }
+
+  const workers = Array.from(
+    { length: Math.min(concurrency, secids.length) },
+    () => worker()
+  );
+  await Promise.all(workers);
+  return result;
 }
