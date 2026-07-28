@@ -800,13 +800,23 @@ button {
 }
 
 /* 拖拽排序(仅"默认"排序模式) */
-.fund-row[draggable="true"] {
+.drag-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
   cursor: grab;
+  font-size: 12px;
+  letter-spacing: -2px;
+  user-select: none;
+  -webkit-user-select: none;
 }
-.fund-row[draggable="true"]:active {
+.drag-handle:active {
   cursor: grabbing;
 }
 .fund-row-dragover {
-  border-top: 2px solid var(--accent);
-  margin-top: -2px;
+  background: var(--bg-secondary);
+  box-shadow: inset 0 2px 0 var(--accent);
 }

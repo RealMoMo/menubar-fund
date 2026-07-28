@@ -25,9 +25,6 @@ export default function App() {
   const [showMock, setShowMock] = useState(false);
   // 功能①:列表排序(默认按添加顺序,用户可拖拽重排)/搜索(临时 UI 态,不持久化)
   const [sortBy, setSortBy] = useState<SortBy>("added");
-  // 拖拽排序:dragCode 用 ref(同步,避免 setState 异步导致首次 dragover 读不到值
-  // 从而不 preventDefault、drop 不触发的经典 HTML5 drag 坑)
-  const dragCodeRef = useRef<string | null>(null);
   const [query, setQuery] = useState("");
   // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
   const [pinned, setPinned] = useState(false);
@@ -252,60 +249,68 @@ export default function App() {
   );
 
   // ---- 拖拽排序(仅 "added" 模式) ----
+  // 用鼠标事件实现(非 HTML5 DnD):WKWebView 对 HTML5 drag-and-drop 支持不稳定,
+  // drop 事件经常不触发。改用 mousedown/mousemove/mouseup + elementFromPoint 定位目标行。
   const canDrag = sortBy === "added" && query.trim() === "";
-  const handleDragStart = useCallback(
-    (code: string) => (e: React.DragEvent) => {
-      dragCodeRef.current = code; // ref 同步立即可用
-      // dataTransfer 也存一份(双保险,某些场景 dragover 时 ref 可能被重置)
-      try {
-        e.dataTransfer.setData("text/plain", code);
-      } catch {
-        /* ignore */
-      }
-      e.dataTransfer.effectAllowed = "move";
-    },
-    []
-  );
-  const handleDragOver = useCallback(
-    (code: string) => (e: React.DragEvent) => {
-      const dragged = dragCodeRef.current;
-      if (!dragged || dragged === code) return;
-      // 必须 preventDefault 才能让 drop 触发(HTML5 drag 规范)
-      e.preventDefault();
-      e.dataTransfer.dropEffect = "move";
-      // 注意:不在此 setDragOverCode —— setState 触发重渲染会打断原生 drag,
-      // 导致 drop 事件丢失(React 重渲染期间 DOM 事件链断裂)。高亮改用 ref+直接 DOM。
-      const target = e.currentTarget as HTMLElement;
-      target.classList.add("fund-row-dragover");
-    },
-    []
-  );
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    // 离开时移除高亮(直接操作 DOM,不触发重渲染)
-    (e.currentTarget as HTMLElement).classList.remove("fund-row-dragover");
-  }, []);
-  const handleDrop = useCallback(
-    (code: string) => (e: React.DragEvent) => {
-      e.preventDefault();
-      const dragged = dragCodeRef.current;
-      dragCodeRef.current = null;
-      // 清除可能残留的高亮 class
-      document.querySelectorAll(".fund-row-dragover").forEach((el) => el.classList.remove("fund-row-dragover"));
-      if (!dragged || dragged === code) return;
-      // 在 funds 原始数组里找 index(不用 visibleFunds,避免过滤错位)
-      const allFunds = useFundStore.getState().funds;
-      const from = allFunds.findIndex((f) => f.code === dragged);
-      const to = allFunds.findIndex((f) => f.code === code);
-      if (from !== -1 && to !== -1) {
-        store.reorderFunds(from, to);
-      }
+  const dragStateRef = useRef<{
+    code: string;
+    moved: boolean;
+  } | null>(null);
+
+  // 拖拽手柄 mousedown:记录起始 code,挂全局 move/up
+  const handleDragHandleDown = useCallback(
+    (code: string) => (e: React.MouseEvent) => {
+      // 只响应左键
+      if (e.button !== 0) return;
+      e.preventDefault(); // 阻止默认的文本选择/原生拖拽
+      e.stopPropagation(); // 不触发行的 onClick(打开详情)
+      dragStateRef.current = { code, moved: false };
+
+      const onMove = (ev: MouseEvent) => {
+        if (!dragStateRef.current) return;
+        dragStateRef.current.moved = true;
+        // 用鼠标位置找当前悬停的行
+        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+        const row = el?.closest("[data-row-code]") as HTMLElement | null;
+        // 清除所有高亮,只高亮当前
+        document
+          .querySelectorAll(".fund-row-dragover")
+          .forEach((n) => n.classList.remove("fund-row-dragover"));
+        if (row && row.dataset.rowCode !== dragStateRef.current.code) {
+          row.classList.add("fund-row-dragover");
+        }
+      };
+
+      const onUp = (ev: MouseEvent) => {
+        document.removeEventListener("mousemove", onMove);
+        document.removeEventListener("mouseup", onUp);
+        const st = dragStateRef.current;
+        dragStateRef.current = null;
+        document
+          .querySelectorAll(".fund-row-dragover")
+          .forEach((n) => n.classList.remove("fund-row-dragover"));
+        if (!st || !st.moved) return; // 没移动 = 普通点击,不排序
+
+        // 找松开位置的行
+        const el = document.elementFromPoint(ev.clientX, ev.clientY);
+        const row = el?.closest("[data-row-code]") as HTMLElement | null;
+        const targetCode = row?.dataset.rowCode;
+        if (!targetCode || targetCode === st.code) return;
+
+        // 在 funds 原始数组里找 index
+        const allFunds = useFundStore.getState().funds;
+        const from = allFunds.findIndex((f) => f.code === st.code);
+        const to = allFunds.findIndex((f) => f.code === targetCode);
+        if (from !== -1 && to !== -1) {
+          store.reorderFunds(from, to);
+        }
+      };
+
+      document.addEventListener("mousemove", onMove);
+      document.addEventListener("mouseup", onUp);
     },
     [store]
   );
-  const handleDragEnd = useCallback(() => {
-    dragCodeRef.current = null;
-    document.querySelectorAll(".fund-row-dragover").forEach((el) => el.classList.remove("fund-row-dragover"));
-  }, []);
 
   return (
     <div className="app">
@@ -420,11 +425,7 @@ export default function App() {
               onSelect={() => store.setActiveCode(item.code)}
               onOpenDetail={() => setDetailCode(item.code)}
               onRemove={() => handleRemove(item.code)}
-              onDragStart={handleDragStart(item.code)}
-              onDragOver={handleDragOver(item.code)}
-              onDragLeave={handleDragLeave}
-              onDrop={handleDrop(item.code)}
-              onDragEnd={handleDragEnd}
+              onDragHandleDown={handleDragHandleDown(item.code)}
             />
           ))
         )}

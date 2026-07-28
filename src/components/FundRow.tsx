@@ -7,17 +7,13 @@ interface FundRowProps {
   detail?: FundDetail | IndexDetail;
   errorMsg?: string;
   active: boolean;
-  /** 是否可拖拽(仅"默认"排序模式下启用) */
+  /** 是否可拖拽(仅"默认"排序模式下启用,显示拖拽手柄) */
   draggable?: boolean;
   onSelect: () => void;
   onOpenDetail: () => void;
   onRemove: () => void;
-  /** 拖拽相关(由 App 层管理状态,FundRow 透传 DOM 事件) */
-  onDragStart?: (e: React.DragEvent) => void;
-  onDragOver?: (e: React.DragEvent) => void;
-  onDragLeave?: (e: React.DragEvent) => void;
-  onDrop?: (e: React.DragEvent) => void;
-  onDragEnd?: () => void;
+  /** 拖拽手柄 mousedown(由 App 层处理排序逻辑) */
+  onDragHandleDown?: (e: React.MouseEvent) => void;
 }
 
 export function FundRow({
@@ -29,11 +25,7 @@ export function FundRow({
   onSelect,
   onOpenDetail,
   onRemove,
-  onDragStart,
-  onDragOver,
-  onDragLeave,
-  onDrop,
-  onDragEnd,
+  onDragHandleDown,
 }: FundRowProps) {
   // 当天是否触发过阈值(辅助提示,spec §5.6)
   const alerted = useFundStore((s) => s.alertedCodes.has(item.code));
@@ -69,12 +61,7 @@ export function FundRow({
       className={`fund-row ${active ? "fund-row-active" : ""} ${
         alerted ? "fund-row-alerted" : ""
       }`}
-      draggable={draggable}
-      onDragStart={onDragStart}
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-      onDragEnd={onDragEnd}
+      data-row-code={item.code}
     >
       <button
         className="fund-radio"
@@ -86,6 +73,17 @@ export function FundRow({
       >
         {active ? "●" : "○"}
       </button>
+
+      {/* 拖拽手柄(仅"默认"排序模式显示)。按住拖动到其它行重排 */}
+      {draggable && (
+        <span
+          className="drag-handle"
+          title="按住拖动排序"
+          onMouseDown={onDragHandleDown}
+        >
+          ⋮⋮
+        </span>
+      )}
 
       <div className="fund-main" onClick={onOpenDetail}>
         <div className="fund-name-line">
