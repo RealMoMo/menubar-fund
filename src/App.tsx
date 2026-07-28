@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import type { FundCandidate, FundDetail } from "./types/fund";
+import type { FundCandidate, FundDetail, IndexDetail } from "./types/fund";
 import { fetchFundCandidates, fetchFundDetails } from "./services/fundApi";
+import { fetchIndexDetails } from "./services/indexApi";
 import { useFundStore } from "./store/fundStore";
 import { loadState, saveState } from "./store/persistence";
 import { AddFund } from "./components/AddFund";
@@ -89,21 +90,39 @@ export default function App() {
 
   // ---- 刷新逻辑 ----
   const refresh = useCallback(async () => {
-    const codes = useFundStore.getState().funds.map((f) => f.code);
-    if (codes.length === 0) return;
+    const allFunds = useFundStore.getState().funds;
+    const fundCodes = allFunds
+      .filter((f) => (f.kind ?? "fund") === "fund")
+      .map((f) => f.code);
+    const indexSecids = allFunds
+      .filter((f) => f.kind === "index")
+      .map((f) => f.code);
+    if (fundCodes.length === 0 && indexSecids.length === 0) return;
     store.setRefreshing(true);
     try {
-      const map = await fetchFundDetails(codes);
-      store.setDetails(map);
-      // 采集估算快照(方案B:存历史估算与实际净值,供日后校准分析)
+      const [fundMap, indexMap] = await Promise.all([
+        fundCodes.length > 0
+          ? fetchFundDetails(fundCodes)
+          : Promise.resolve(new Map<string, FundDetail | Error>()),
+        indexSecids.length > 0
+          ? fetchIndexDetails(indexSecids)
+          : Promise.resolve(new Map<string, IndexDetail | Error>()),
+      ]);
+      // 合并两个 map
+      const merged = new Map<string, FundDetail | IndexDetail | Error>();
+      for (const [k, v] of fundMap) merged.set(k, v);
+      for (const [k, v] of indexMap) merged.set(k, v);
+      store.setDetails(merged);
+
+      // 采集估算快照:仅基金(指数无 estimate 概念)
       const st = useFundStore.getState();
-      for (const [code, val] of map) {
-        if (!(val instanceof Error)) {
+      for (const [code, val] of merged) {
+        if (!(val instanceof Error) && val.kind === "fund") {
           st.recordEstimate(code, val);
         }
       }
       // 阈值检查(spec §3.1:挂载于刷新流程)
-      await checkAlerts(map);
+      await checkAlerts(merged);
       // 触发态图标管理:有 alerted 则亮,否则灭
       await syncTrayAlert();
     } catch (e) {
@@ -134,7 +153,7 @@ export default function App() {
       setMockNow(mockTime);
       // 用当前 store 里的真实详情构造 map(若无则空)
       const st = useFundStore.getState();
-      const map = new Map<string, FundDetail | Error>();
+      const map = new Map<string, FundDetail | IndexDetail | Error>();
       for (const [code, val] of st.details) {
         map.set(code, val);
       }
@@ -155,13 +174,21 @@ export default function App() {
   // ---- 状态栏标题:轮播所有自选基金(带名称) ----
   const carouselIdx = useRef(0);
   useEffect(() => {
-    // 单个基金标题更新函数
+    // 单个资产标题更新函数
     const updateTitle = (code: string) => {
       const d = details.get(code);
       if (!d) {
         invoke("set_tray_title", { title: `${shortenName(code)} ···` });
         return;
       }
+      if (d.kind === "index") {
+        // 指数:点位 + 涨跌
+        invoke("set_tray_title", {
+          title: formatTrayTitleNamed(d.name, d.price, d.changePct),
+        });
+        return;
+      }
+      // 基金:有估算优先估算
       if (d.estimate) {
         invoke("set_tray_title", {
           title: formatTrayTitleNamed(
@@ -211,7 +238,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="app-header">
-        <span className="app-title">自选基金</span>
+        <span className="app-title">自选行情</span>
         <div className="header-actions">
           <button
             className={`icon-btn ${pinned ? "icon-btn-active" : ""}`}
@@ -231,7 +258,7 @@ export default function App() {
           <button
             className="icon-btn"
             onClick={() => setShowAdd((v) => !v)}
-            title={showAdd ? "收起添加" : "添加基金"}
+            title={showAdd ? "收起添加" : "添加自选"}
           >
             {showAdd ? "✕" : "+"}
           </button>
@@ -265,12 +292,12 @@ export default function App() {
       )}
 
       {candidatesLoading && funds.length === 0 && (
-        <div className="empty-hint">正在加载基金数据…</div>
+        <div className="empty-hint">正在加载数据…</div>
       )}
 
       {!candidatesLoading && funds.length === 0 && (
         <div className="empty-hint">
-          还没有自选基金
+          还没有自选
           <br />
           点击右上角 + 添加
         </div>
@@ -306,7 +333,7 @@ export default function App() {
 
       <div className="fund-list">
         {visibleFunds.length === 0 && query.trim() !== "" ? (
-          <div className="empty-hint">未找到匹配基金</div>
+          <div className="empty-hint">未找到匹配</div>
         ) : (
           visibleFunds.map((item) => (
             <FundRow

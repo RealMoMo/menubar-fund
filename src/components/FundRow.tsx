@@ -1,10 +1,10 @@
-import type { FundDetail, FundItem } from "../types/fund";
+import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
 import { formatNetValue, formatPercent, trend, formatDate, formatTime } from "../utils/format";
 import { useFundStore } from "../store/fundStore";
 
 interface FundRowProps {
   item: FundItem;
-  detail?: FundDetail;
+  detail?: FundDetail | IndexDetail;
   errorMsg?: string;
   active: boolean;
   onSelect: () => void;
@@ -23,12 +23,27 @@ export function FundRow({
 }: FundRowProps) {
   // 当天是否触发过阈值(辅助提示,spec §5.6)
   const alerted = useFundStore((s) => s.alertedCodes.has(item.code));
-  // 交易时段有估算值时,优先显示估算;否则显示历史净值
-  const est = detail?.estimate;
+  const isIndex = detail?.kind === "index";
+
+  // 指数:点位 + changePct;基金:估算优先,否则净值
+  const est = detail?.kind === "fund" ? detail.estimate : undefined;
   const showEstimate = !!est;
-  const value = showEstimate ? est!.estGsz : detail?.dwjz ?? 0;
-  const ret = showEstimate ? est!.estGszl : detail?.equityReturn ?? 0;
+  const value = isIndex
+    ? (detail as IndexDetail | undefined)?.price ?? 0
+    : showEstimate
+      ? est!.estGsz
+      : (detail as FundDetail | undefined)?.dwjz ?? 0;
+  const ret = isIndex
+    ? (detail as IndexDetail | undefined)?.changePct ?? 0
+    : showEstimate
+      ? est!.estGszl
+      : (detail as FundDetail | undefined)?.equityReturn ?? 0;
   const tr = trend(ret);
+  const valueTime = isIndex
+    ? (detail as IndexDetail | undefined)?.quoteTime ?? 0
+    : showEstimate
+      ? est!.estGztime
+      : (detail as FundDetail | undefined)?.dwjzDate ?? 0;
 
   const handleRemoveClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -67,12 +82,14 @@ export function FundRow({
                 🔔
               </span>
             )}
-            <span className="fund-value">{formatNetValue(value)}</span>
+            <span className="fund-value">
+              {isIndex ? value.toFixed(2) : formatNetValue(value)}
+            </span>
             <span className={`fund-return fund-return-${tr}`}>
               {formatPercent(ret)}
             </span>
             <span className="fund-date">
-              {showEstimate ? formatTime(est!.estGztime) : formatDate(detail.dwjzDate)}
+              {showEstimate || isIndex ? formatTime(valueTime) : formatDate(valueTime)}
             </span>
           </div>
         ) : (
