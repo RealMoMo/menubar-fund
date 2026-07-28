@@ -15,10 +15,9 @@ interface FundRowProps {
   /** 拖拽相关(由 App 层管理状态,FundRow 透传 DOM 事件) */
   onDragStart?: (e: React.DragEvent) => void;
   onDragOver?: (e: React.DragEvent) => void;
+  onDragLeave?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
-  /** 是否为拖拽悬停目标(高亮) */
-  dragOver?: boolean;
 }
 
 export function FundRow({
@@ -32,9 +31,9 @@ export function FundRow({
   onRemove,
   onDragStart,
   onDragOver,
+  onDragLeave,
   onDrop,
   onDragEnd,
-  dragOver = false,
 }: FundRowProps) {
   // 当天是否触发过阈值(辅助提示,spec §5.6)
   const alerted = useFundStore((s) => s.alertedCodes.has(item.code));
@@ -69,10 +68,11 @@ export function FundRow({
     <div
       className={`fund-row ${active ? "fund-row-active" : ""} ${
         alerted ? "fund-row-alerted" : ""
-      } ${dragOver ? "fund-row-dragover" : ""}`}
+      }`}
       draggable={draggable}
       onDragStart={onDragStart}
       onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
       onDrop={onDrop}
       onDragEnd={onDragEnd}
     >

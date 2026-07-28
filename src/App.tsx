@@ -28,7 +28,6 @@ export default function App() {
   // 拖拽排序:dragCode 用 ref(同步,避免 setState 异步导致首次 dragover 读不到值
   // 从而不 preventDefault、drop 不触发的经典 HTML5 drag 坑)
   const dragCodeRef = useRef<string | null>(null);
-  const [dragOverCode, setDragOverCode] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
   const [pinned, setPinned] = useState(false);
@@ -274,16 +273,24 @@ export default function App() {
       // 必须 preventDefault 才能让 drop 触发(HTML5 drag 规范)
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
-      setDragOverCode(code);
+      // 注意:不在此 setDragOverCode —— setState 触发重渲染会打断原生 drag,
+      // 导致 drop 事件丢失(React 重渲染期间 DOM 事件链断裂)。高亮改用 ref+直接 DOM。
+      const target = e.currentTarget as HTMLElement;
+      target.classList.add("fund-row-dragover");
     },
     []
   );
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    // 离开时移除高亮(直接操作 DOM,不触发重渲染)
+    (e.currentTarget as HTMLElement).classList.remove("fund-row-dragover");
+  }, []);
   const handleDrop = useCallback(
     (code: string) => (e: React.DragEvent) => {
       e.preventDefault();
       const dragged = dragCodeRef.current;
       dragCodeRef.current = null;
-      setDragOverCode(null);
+      // 清除可能残留的高亮 class
+      document.querySelectorAll(".fund-row-dragover").forEach((el) => el.classList.remove("fund-row-dragover"));
       if (!dragged || dragged === code) return;
       // 在 funds 原始数组里找 index(不用 visibleFunds,避免过滤错位)
       const allFunds = useFundStore.getState().funds;
@@ -297,7 +304,7 @@ export default function App() {
   );
   const handleDragEnd = useCallback(() => {
     dragCodeRef.current = null;
-    setDragOverCode(null);
+    document.querySelectorAll(".fund-row-dragover").forEach((el) => el.classList.remove("fund-row-dragover"));
   }, []);
 
   return (
@@ -415,9 +422,9 @@ export default function App() {
               onRemove={() => handleRemove(item.code)}
               onDragStart={handleDragStart(item.code)}
               onDragOver={handleDragOver(item.code)}
+              onDragLeave={handleDragLeave}
               onDrop={handleDrop(item.code)}
               onDragEnd={handleDragEnd}
-              dragOver={dragOverCode === item.code}
             />
           ))
         )}
