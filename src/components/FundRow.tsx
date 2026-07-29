@@ -1,5 +1,5 @@
 import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
-import { formatNetValue, formatPercent, trend, formatDate, formatTime } from "../utils/format";
+import { formatNetValue, formatPercent, trend, formatDate, formatTime, dataLabel } from "../utils/format";
 import { useFundStore } from "../store/fundStore";
 
 interface FundRowProps {
@@ -45,6 +45,11 @@ export function FundRow({
       ? est!.estGszl
       : (detail as FundDetail | undefined)?.equityReturn ?? 0;
   const tr = trend(ret);
+  // 数据来源标签:基金盘中=估,收盘实际看日期今/昨;指数实时=实·今,非今日=实·昨
+  const dataDateTs = isIndex
+    ? (detail as IndexDetail | undefined)?.tradeDate ?? 0
+    : (detail as FundDetail | undefined)?.dwjzDate ?? 0;
+  const label = detail ? dataLabel(showEstimate, dataDateTs) : "";
   const valueTime = isIndex
     ? (detail as IndexDetail | undefined)?.quoteTime ?? 0
     : showEstimate
@@ -94,7 +99,22 @@ export function FundRow({
           <span className="fund-error">{errorMsg}</span>
         ) : detail ? (
           <div className="fund-value-line">
-            {showEstimate && <span className="est-badge">估</span>}
+            {detail && (
+              <span
+                className={`data-badge data-badge-${
+                  label === "估" ? "est" : label === "实·今" ? "real-today" : "real-prev"
+                }`}
+                title={
+                  label === "估"
+                    ? "盘中估算值(基于持仓推算)"
+                    : label === "实·今"
+                      ? "今日收盘实际数据"
+                      : "上一交易日实际数据"
+                }
+              >
+                {label}
+              </span>
+            )}
             {alerted && (
               <span className="alert-badge" title="今日触发过阈值">
                 🔔

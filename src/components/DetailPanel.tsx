@@ -18,6 +18,7 @@ import {
   trend,
   formatDate,
   formatTime,
+  dataLabel,
 } from "../utils/format";
 
 interface DetailPanelProps {
@@ -464,6 +465,7 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
     const idx = data;
     const itr = trend(idx.changePct);
     const rangePoints = points;
+    const idxLabel = dataLabel(false, idx.tradeDate);
 
     return (
       <div className="detail-overlay" onClick={onClose}>
@@ -477,6 +479,14 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
           </div>
           <div className="detail-body">
             <div className="detail-value-row">
+              <span
+                className={`data-badge data-badge-${
+                  idxLabel === "实·今" ? "real-today" : "real-prev"
+                }`}
+                title={idxLabel === "实·今" ? "今日实时/收盘数据" : "上一交易日数据"}
+              >
+                {idxLabel}
+              </span>
               <span className="detail-value">{idx.price.toFixed(2)}</span>
               <span className={`fund-return fund-return-${itr}`}>
                 {formatPercent(idx.changePct)}
@@ -591,7 +601,8 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
   // 以下为基金分支(原逻辑)
   const ret = data.equityReturn;
   const tr = trend(ret);
-
+  // 数据来源标签:有 estimate=估,否则看净值日期今/昨
+  const fundLabel = dataLabel(!!data.estimate, data.dwjzDate);
   return (
     <div className="detail-overlay" onClick={onClose}>
       <div className="detail-panel" onClick={(e) => e.stopPropagation()}>
@@ -605,6 +616,20 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
 
         <div className="detail-body">
           <div className="detail-value-row">
+            <span
+              className={`data-badge data-badge-${
+                fundLabel === "估" ? "est" : fundLabel === "实·今" ? "real-today" : "real-prev"
+              }`}
+              title={
+                fundLabel === "估"
+                  ? "盘中估算值(基于持仓推算)"
+                  : fundLabel === "实·今"
+                    ? "今日收盘实际数据"
+                    : "上一交易日实际数据"
+              }
+            >
+              {fundLabel}
+            </span>
             <span className="detail-value">{formatNetValue(data.dwjz)}</span>
             <span className={`fund-return fund-return-${tr}`}>
               {formatPercent(ret)}

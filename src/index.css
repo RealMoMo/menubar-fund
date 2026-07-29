@@ -584,6 +584,30 @@ button {
   background: var(--accent);
   color: #fff;
 }
+/* 数据来源标签:估(盘中估值,蓝) / 实·今(今日收盘,灰) / 实·昨(上一交易日,浅灰) */
+.data-badge {
+  display: inline-block;
+  font-size: 9px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 4px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.data-badge-est {
+  background: var(--accent);
+  color: #fff;
+}
+.data-badge-real-today {
+  background: var(--bg-secondary);
+  color: var(--text);
+  border: 1px solid var(--border);
+}
+.data-badge-real-prev {
+  background: transparent;
+  color: var(--text-secondary);
+  border: 1px solid var(--border);
+}
 .est-time {
   margin-left: auto;
   font-size: 10px;
