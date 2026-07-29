@@ -197,7 +197,8 @@ export async function fetchIndexDetail(secid: string, klineLimit = 90): Promise<
  */
 export async function fetchIndexDetails(
   secids: string[],
-  concurrency = 5
+  concurrency = 5,
+  klineLimit = 90
 ): Promise<Map<string, IndexDetail | Error>> {
   const result = new Map<string, IndexDetail | IndexDetail | Error>();
   if (secids.length === 0) return result;
@@ -225,7 +226,7 @@ export async function fetchIndexDetails(
       let klines: IndexKlinePoint[] = [];
       let tradeDate = q.quoteTime;
       try {
-        const klineRaw = await fetchJson(TENCENT_KLINE_URL(secid, 90));
+        const klineRaw = await fetchJson(TENCENT_KLINE_URL(secid, klineLimit));
         klines = parseTencentKlines(klineRaw, secid);
         if (klines.length > 0) tradeDate = klines[klines.length - 1].x;
       } catch (e) {
