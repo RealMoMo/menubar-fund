@@ -126,6 +126,12 @@ export function FundRow({
             <span className={`fund-return fund-return-${tr}`}>
               {formatPercent(ret)}
             </span>
+            {/* 盘中估算时,额外小字显示收盘净值(估+实都呈现) */}
+            {showEstimate && !isIndex && (
+              <span className="fund-dwjz-sub" title="上一交易日收盘净值">
+                收{formatNetValue((detail as FundDetail).dwjz)}
+              </span>
+            )}
             <span className="fund-date">
               {showEstimate || isIndex ? formatTime(valueTime) : formatDate(valueTime)}
             </span>

@@ -584,6 +584,13 @@ button {
   background: var(--accent);
   color: #fff;
 }
+/* 盘中估算时显示的收盘净值小字 */
+.fund-dwjz-sub {
+  font-size: 10px;
+  color: var(--text-secondary);
+  margin-left: 4px;
+  white-space: nowrap;
+}
 /* 数据来源标签:估(盘中估值,蓝) / 实·今(今日收盘,灰) / 实·昨(上一交易日,浅灰) */
 .data-badge {
   display: inline-block;
