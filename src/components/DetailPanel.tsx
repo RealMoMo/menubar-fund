@@ -20,6 +20,8 @@ import {
   formatTime,
   dataLabel,
 } from "../utils/format";
+import { PercentileBar } from "./PercentileBar";
+import type { PercentileRange } from "../services/percentile";
 
 interface DetailPanelProps {
   code: string;
@@ -712,6 +714,16 @@ export function DetailPanel({ code, onClose }: DetailPanelProps) {
             ))}
           </div>
           <div ref={chartRef} className="detail-chart" />
+
+          {/* 价格分位(基金自身 + 大盘基准,联动窗口)。仅基金有净值序列时显示 */}
+          {data.netWorthTrend.length > 0 && (
+            <PercentileBar
+              fund={data}
+              range={range as PercentileRange}
+              fundPoints={points}
+              fundType={fundItem?.type}
+            />
+          )}
 
           {data.holdings.length > 0 && (
             <div className="detail-section">

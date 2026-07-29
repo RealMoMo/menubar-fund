@@ -851,3 +851,113 @@ button {
   background: var(--bg-secondary);
   box-shadow: inset 0 2px 0 var(--accent);
 }
+
+/* 价格分位条 */
+.percentile-section {
+  margin-top: 12px;
+}
+
+.percentile-row {
+  display: grid;
+  grid-template-columns: 96px 1fr 96px;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 12px;
+}
+
+.percentile-label {
+  color: var(--text-secondary, #86868b);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.percentile-track {
+  position: relative;
+  height: 6px;
+  background: var(--bg-track, #e5e5ea);
+  border-radius: 3px;
+  overflow: visible;
+}
+
+.percentile-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.3s ease;
+}
+
+.percentile-marker {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid currentColor;
+  transform: translate(-50%, -50%);
+  transition: left 0.3s ease;
+}
+
+.percentile-low .percentile-fill,
+.percentile-low .percentile-marker {
+  color: #34c759; /* 跌绿 */
+}
+.percentile-low .percentile-fill {
+  background: #34c759;
+}
+
+.percentile-mid .percentile-fill,
+.percentile-mid .percentile-marker {
+  color: #86868b; /* 中灰 */
+}
+.percentile-mid .percentile-fill {
+  background: #86868b;
+}
+
+.percentile-high .percentile-fill,
+.percentile-high .percentile-marker {
+  color: #e2453c; /* 涨红 */
+}
+.percentile-high .percentile-fill {
+  background: #e2453c;
+}
+
+.percentile-value {
+  text-align: right;
+  color: var(--text-primary, #1d1d1f);
+  font-variant-numeric: tabular-nums;
+}
+
+.percentile-none .percentile-value {
+  color: var(--text-secondary, #86868b);
+}
+
+.benchmark-default-tag {
+  display: inline-block;
+  font-size: 10px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: var(--bg-track, #e5e5ea);
+  color: var(--text-secondary, #86868b);
+}
+
+.percentile-disclaimer {
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-secondary, #86868b);
+  text-align: center;
+}
+
+/* 深色模式 */
+@media (prefers-color-scheme: dark) {
+  .percentile-track {
+    background: #3a3a3c;
+  }
+  .percentile-marker {
+    background: #1c1c1e;
+  }
+  .benchmark-default-tag {
+    background: #3a3a3c;
+  }
+}
