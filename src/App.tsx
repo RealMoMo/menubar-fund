@@ -29,13 +29,27 @@ export default function App() {
   // 置顶:置顶后失焦不自动隐藏,方便按截图快捷键(每次打开重置为未置顶)
   const [pinned, setPinned] = useState(false);
 
-  // 截图模式:?shot=1 时自动打开第一只基金详情
+  // 截图模式:VITE_SHOT_ADD=1 时自动展开添加面板(展示指数预设)
   useEffect(() => {
+    if (import.meta.env.VITE_SHOT_ADD) {
+      const t = setTimeout(() => setShowAdd(true), 1500);
+      return () => clearTimeout(t);
+    }
+  }, []);
+
+  // 截图模式:?shot=1 时自动打开第一只基金详情
+  // 或 VITE_SHOT_DETAIL=code 构建期注入打开指定详情(自动化截图用)
+  useEffect(() => {
+    const shotDetail = import.meta.env.VITE_SHOT_DETAIL as string | undefined;
+    if (shotDetail) {
+      const t = setTimeout(() => setDetailCode(shotDetail), 3000);
+      return () => clearTimeout(t);
+    }
     if (new URLSearchParams(window.location.search).get("shot") === "1") {
       const t = setTimeout(() => {
         const first = useFundStore.getState().funds[0];
         if (first) setDetailCode(first.code);
-      }, 2500);
+      }, 3000);
       return () => clearTimeout(t);
     }
   }, []);
@@ -60,6 +74,24 @@ export default function App() {
     (async () => {
       const persisted = await loadState();
       if (persisted) store.hydrate(persisted);
+
+      // 截图模式:若无持久化数据,注入示例数据(基金+指数混合)便于截图
+      // 通过 VITE_SHOT_MODE 构建期变量触发,正常构建不注入
+      if (import.meta.env.VITE_SHOT_MODE && useFundStore.getState().funds.length === 0) {
+        const now = Date.now();
+        const samples: Array<{ code: string; name: string; kind: "fund" | "index" }> = [
+          { code: "000001", name: "华夏成长混合", kind: "fund" },
+          { code: "110011", name: "易方达中小盘", kind: "fund" },
+          { code: "161725", name: "招商中证白酒", kind: "fund" },
+          { code: "sh000001", name: "上证指数", kind: "index" },
+          { code: "sz399006", name: "创业板指", kind: "index" },
+          { code: "hkHSI", name: "恒生指数", kind: "index" },
+        ];
+        samples.forEach((s, i) =>
+          store.addFund({ code: s.code, name: s.name, addedAt: now + i * 1000, kind: s.kind })
+        );
+      }
+
       hydrated.current = true; // 标记完成,允许后续持久化
 
       // 加载搜索候选(失败不阻塞,搜索功能降级)

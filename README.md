@@ -33,23 +33,41 @@
 
 ## 截图
 
-### 悬浮窗 · 自选列表
+### 悬浮窗 · 自选列表(基金 + 指数混合)
 
-点击状态栏图标弹出。交易时段显示估算净值/估算涨幅(带「估」标记),每行可设为状态栏轮播基金或删除。
+点击状态栏图标弹出。基金与指数混合展示,每行数值前的标签标明数据来源:
+
+- **估** 🔵 — 盘中估算值(基于持仓推算)
+- **实·今** ⬜ — 今日收盘/实时实际数据
+- **实·昨** ⬜ — 上一交易日实际数据
+
+「默认」排序模式下,行首 `⋮⋮` 手柄可拖拽重排。
 
 ![自选列表](screenshots/01-watchlist.png)
 
-### 详情页 · 走势与估值
+### 基金详情 · 走势与估值
 
-点击任一基金展开。顶部收盘净值 + 蓝色估算信息条(估算净值/涨幅/截至时间),下方净值走势折线图、近 1/6 月/1/3 年收益率。再往下有前十大重仓股实时涨跌表格、基金经理。
+点击任一基金展开。净值/涨跌幅 + 数据标签(估/实·今/实·昨)、盘中估算信息条、净值走势折线图(近1月/3月/1年/全部)、收益率、前十大重仓股实时涨跌表格、基金经理、估算准确度分析。
 
-![详情页](screenshots/02-detail.png)
+![基金详情](screenshots/02-fund-detail.png)
 
-### 状态栏 · 轮播
+### 指数详情 · 点位与走势
 
-顶栏标题在所有自选基金间轮播(默认每 5 秒切换),格式为「基金简称 估净值↑涨幅%」。交易时段带「估」字标记,涨红跌绿:
+点击指数展开。实时点位 + 涨跌幅 + 今日开/最高/最低,90 日走势折线图与区间指标(累计收益/最大回撤/极值)。美股/海外指数历史K线不足时优雅降级提示。
 
-![状态栏轮播标题](screenshots/03-statusbar.png)
+![指数详情](screenshots/03-index-detail.png)
+
+### 添加面板 · 指数预设快捷添加
+
+点击 + 展开。基金支持代码/名称/拼音搜索 + 批量添加;下方「常用指数」区按 A股/港股/美股 分组,点击 chip 一键添加(连选不跳回,已添加的显示 ✓ 置灰)。
+
+![添加面板](screenshots/04-add-indices.png)
+
+### 状态栏 · 轮播标题
+
+顶栏标题在所有自选间轮播(默认每 5 秒),格式「名称 估/实 净值↑涨幅%」。交易时段标「估」,收盘后标「实」,涨红跌绿:
+
+![状态栏轮播标题](screenshots/05-statusbar.png)
 
 ---
 
@@ -108,27 +126,30 @@ App 每天自动采集 `{盘中估算涨幅, 收盘实际涨幅}` 配对样本,�
 menubar-fund/
 ├── src/                          # 前端 (React + TS)
 │   ├── services/
-│   │   ├── fundApi.ts            # 数据服务(请求/错误处理/估算算法)
+│   │   ├── http.ts               # 共享 HTTP(fetchText/fetchJson/fetchBytes/GBK解码)
+│   │   ├── fundApi.ts            # 基金数据(请求/错误处理/估算算法)
+│   │   ├── indexApi.ts           # 指数数据(腾讯源 + 13预设清单)
 │   │   ├── parse.ts              # pingzhongdata/fundcode_search 解析(正则,非 eval)
-│   │   ├── estimate.test.ts      # 估算算法单测
-│   │   ├── parse.test.ts         # 解析器单测
-│   │   └── loop.test.ts          # 循环耐久测试
+│   │   ├── alerts.ts             # 涨跌阈值告警(基金用estimate/指数用changePct)
+│   │   ├── sortFunds.ts          # 列表排序/过滤(added/估涨/日涨/1年)
+│   │   └── *.test.ts             # 单测(170+ 用例)
 │   ├── store/
-│   │   ├── fundStore.ts          # Zustand 状态(自选/估算/历史采集)
+│   │   ├── fundStore.ts          # Zustand 状态(基金+指数/估算/历史采集/拖拽)
 │   │   └── persistence.ts        # Tauri store 持久化
 │   ├── components/
-│   │   ├── AddFund.tsx           # 添加基金(单只+批量)
-│   │   ├── FundRow.tsx           # 自选列表行
-│   │   ├── DetailPanel.tsx       # 详情页(走势图+持仓表格)
+│   │   ├── AddFund.tsx           # 添加面板(基金搜索/批量 + 指数预设chip)
+│   │   ├── FundRow.tsx           # 自选列表行(数据标签 + 拖拽手柄)
+│   │   ├── DetailPanel.tsx       # 详情页(基金走势/持仓 + 指数点位/开高低)
 │   │   └── ErrorBoundary.tsx     # 渲染错误兜底
-│   ├── types/fund.ts             # 类型 + 语义化错误类
-│   └── utils/format.ts           # 格式化/状态栏标题
+│   ├── types/fund.ts             # 类型(FundDetail/IndexDetail 可辨识联合)
+│   └── utils/format.ts           # 格式化/状态栏标题/dataLabel(估/实·今/实·昨)
 ├── src-tauri/                    # Rust 主进程
-│   ├── src/lib.rs                # Tray 状态栏 + 窗口管理
+│   ├── src/lib.rs                # Tray 状态栏 + 窗口管理 + MF_SCREENSHOT 截图模式
 │   ├── tauri.conf.json           # 窗口/打包配置
-│   └── capabilities/             # 权限(http/store 域名白名单)
-├── docs/specs/                   # 设计文档
-└── screenshots/                  # 截图(待补充)
+│   └── capabilities/             # 权限(http 域名白名单:东方财富/腾讯)
+├── scripts/install.sh            # macOS 26 安装脚本(裸二进制 + LaunchAgent)
+├── docs/superpowers/             # 设计文档(specs) + 实现计划(plans)
+└── screenshots/                  # 截图(5张:列表/基金详情/指数详情/添加面板/状态栏)
 ```
 
 ## 设计要点

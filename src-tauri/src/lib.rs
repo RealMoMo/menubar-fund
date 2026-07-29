@@ -151,7 +151,8 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 if std::env::var("MF_SCREENSHOT").as_deref() == Ok("1") {
                     let _ = window.show();
-                    let _ = window.center();
+                    // 截图模式:定位到主屏左上区(避开多显示器 center 跑偏)
+                    let _ = window.set_position(LogicalPosition::new(80.0, 80.0));
                     let _ = window.set_focus();
                 } else {
                     let pinned = Arc::new(Mutex::new(false));
