@@ -127,7 +127,7 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
   }
 
   // 单只添加
-  async function handleAdd(code: string, name: string) {
+  async function handleAdd(code: string, name: string, type?: string) {
     if (funds.some((f) => f.code === code)) {
       setToast({ msg: `${name} 已在自选列表`, type: "error" });
       return;
@@ -136,7 +136,7 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
     setToast(null);
     try {
       const detail = await fetchFundDetail(code);
-      addFund({ code, name: detail.name || name, addedAt: Date.now() });
+      addFund({ code, name: detail.name || name, addedAt: Date.now(), type });
       setQuery("");
       setToast({ msg: `已添加 ${detail.name}`, type: "ok" });
       onAdded();
@@ -207,7 +207,7 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
             <button
               key={c.code}
               className="search-item"
-              onClick={() => handleAdd(c.code, c.name)}
+              onClick={() => handleAdd(c.code, c.name, c.type)}
               disabled={loading}
             >
               <span className="search-item-code">{c.code}</span>

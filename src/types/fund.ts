@@ -29,6 +29,10 @@ export interface FundItem {
   addedAt: number;
   /** 资产类型,缺省="fund"(老数据兼容)。指数时 code 存 secid 如 "1.000001" */
   kind?: AssetKind;
+  /** 基金类型(来自搜索接口 fundcode_search.js 第4列,如"混合型-灵活")。
+   *  pingzhongdata 不返回类型,故从搜索结果持久化,供基准指数匹配用。
+   *  老数据/批量添加无此字段时为 undefined。 */
+  type?: string;
   /** 覆盖全局涨超阈值(%),null=该基金关此方向。仅 alertOverride=true 时生效 */
   alertUp?: number | null;
   /** 覆盖全局跌超阈值(%),null=该基金关此方向。仅 alertOverride=true 时生效 */
