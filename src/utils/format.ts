@@ -36,10 +36,11 @@ export function formatTime(ts: number): string {
 
 /**
  * 时间戳对应的日期是否为"今天"(本地时区,只比 YYYY-MM-DD)
+ * @param nowTs 当前时间戳(仅测试用,生产不传,默认 Date.now())
  */
-function isToday(ts: number): boolean {
+function isToday(ts: number, nowTs?: number): boolean {
   const d = new Date(ts);
-  const now = new Date();
+  const now = new Date(nowTs ?? Date.now());
   return (
     d.getFullYear() === now.getFullYear() &&
     d.getMonth() === now.getMonth() &&
@@ -57,10 +58,12 @@ function isToday(ts: number): boolean {
  *
  * @param isEstimate 是否为盘中估值
  * @param dataDate   数据日期时间戳(基金 dwjzDate / 指数 tradeDate)
+ * @param nowTs      当前时间戳(仅测试用,生产不传)
  */
-export function dataLabel(isEstimate: boolean, dataDate: number): string {
+export function dataLabel(isEstimate: boolean, dataDate: number, nowTs?: number): string {
   if (isEstimate) return "估";
-  return isToday(dataDate) ? "实·今" : "实·昨";
+  const now = nowTs ?? Date.now();
+  return isToday(dataDate, now) ? "实·今" : "实·昨";
 }
 
 /** 格式化状态栏标题:净值 + 涨跌符号 */
