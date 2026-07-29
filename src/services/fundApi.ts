@@ -39,8 +39,8 @@ export async function fetchFundDetail(code: string): Promise<FundDetail> {
       const secids = holdings.map((h) => h.raw);
       const quotes = await fetchStockQuotes(secids);
       detail.quotes = quotes;
-      // 盘中估算仅交易时段有意义(非交易时段无当日波动,估算=0无意义)
-      if (isTradingHours()) {
+      // 盘中估算:交易日 9:30-15:00(含午休)期间计算并保留,非交易日不显示
+      if (shouldEstimate()) {
         const est = computeEstimate(holdings, quotes, detail.dwjz);
         if (est) detail.estimate = est;
       }
@@ -232,6 +232,20 @@ export function isTradingHours(now: Date = new Date()): boolean {
 }
 
 /**
+ * 是否应计算/保留盘中估算值。
+ * 比交易时段多含午休(11:30-13:00):午休时保留上午最后的估算值,不切回收盘净值,
+ * 让用户在午休也能看到当日盘中估算(体验连贯)。下午 13:00 后继续刷新更新。
+ * 告警(isTradingHours)不受影响,午休不触发盘中阈值告警。
+ */
+export function shouldEstimate(now: Date = new Date()): boolean {
+  const day = now.getDay();
+  if (day === 0 || day === 6) return false; // 周末
+  const minutes = now.getHours() * 60 + now.getMinutes();
+  // 9:30-15:00 连续(含午休)
+  return minutes >= 570 && minutes <= 900;
+}
+
+/**
  * 批量获取多个基金的完整详情(含盘中估算)
  * 并发控制 + 单个失败不影响其它
  */
@@ -241,7 +255,7 @@ export async function fetchFundDetails(
 ): Promise<Map<string, FundDetail | Error>> {
   const result = new Map<string, FundDetail | Error>();
   const queue = [...codes];
-  const trading = isTradingHours();
+  const trading = shouldEstimate();
 
   async function worker() {
     while (queue.length > 0) {
@@ -264,7 +278,7 @@ export async function fetchFundDetails(
             const quotes = await fetchStockQuotes(secids);
             detail.quotes = quotes;
 
-            // 盘中估算仅交易时段有意义(非交易时段无当日波动,估算无意义)
+            // 盘中估算:交易日 9:30-15:00(含午休)期间计算并保留
             if (trading) {
               const est = computeEstimate(holdings, quotes, detail.dwjz);
               if (est) detail.estimate = est;
