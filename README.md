@@ -43,25 +43,25 @@
 
 「默认」排序模式下,行首 `⋮⋮` 手柄可拖拽重排。
 
-![自选列表](screenshots/01-watchlist.png)
+<img src="screenshots/01-watchlist.png" width="360" alt="自选列表" />
 
 ### 基金详情 · 走势与估值
 
 点击任一基金展开。净值/涨跌幅 + 数据标签(估/实·今/实·昨)、盘中估算信息条、净值走势折线图(近1月/3月/1年/全部)、收益率、前十大重仓股实时涨跌表格、基金经理、估算准确度分析。
 
-![基金详情](screenshots/02-fund-detail.png)
+<img src="screenshots/02-fund-detail.png" width="360" alt="基金详情" />
 
 ### 指数详情 · 点位与走势
 
 点击指数展开。实时点位 + 涨跌幅 + 今日开/最高/最低,90 日走势折线图与区间指标(累计收益/最大回撤/极值)。美股/海外指数历史K线不足时优雅降级提示。
 
-![指数详情](screenshots/03-index-detail.png)
+<img src="screenshots/03-index-detail.png" width="360" alt="指数详情" />
 
 ### 添加面板 · 指数预设快捷添加
 
 点击 + 展开。基金支持代码/名称/拼音搜索 + 批量添加;下方「常用指数」区按 A股/港股/美股 分组,点击 chip 一键添加(连选不跳回,已添加的显示 ✓ 置灰)。
 
-![添加面板](screenshots/04-add-indices.png)
+<img src="screenshots/04-add-indices.png" width="360" alt="添加面板" />
 
 ### 状态栏 · 轮播标题
 
