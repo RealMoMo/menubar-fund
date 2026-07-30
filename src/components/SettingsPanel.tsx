@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useFundStore } from "../store/fundStore";
 import { ensureNotificationPermission } from "../services/notification";
 import { serializeBackup, parseBackup, mergeStates, BackupParseError } from "../services/backup";
-import { pickSavePath, pickOpenPath, writeTextFile, readTextFile, revealInFinder } from "../services/fileIo";
+import { exportToDownloads, importViaPicker, revealInFinder } from "../services/fileIo";
 
 /** 读取当前 app 版本号(缓存),用于备份文件的 appVersion 追溯字段。
  *  Tauri 运行时下走 getVersion;非 Tauri 环境(测试)兜底 "0.0.0"。 */
@@ -34,76 +34,59 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   const [backupStatus, setBackupStatus] = useState<{ text: string; kind: "info" | "success" | "error" } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
 
-  /** 导出备份:序列化当前状态 → 选保存路径 → 写文件 → 在 Finder 中显示 */
+  /** 导出备份:序列化 → 直接写入下载目录(绕开系统对话框)→ Finder 中高亮显示 */
   const handleExport = async () => {
     setBackupBusy(true);
-    setBackupStatus({ text: "正在准备导出…", kind: "info" });
+    setBackupStatus({ text: "正在导出到下载目录…", kind: "info" });
     try {
       const state = useFundStore.getState().exportPersisted();
       const backup = serializeBackup(state, await appVersion());
-      const today = new Date().toISOString().slice(0, 10);
-      const path = await pickSavePath(`menubar-fund-backup-${today}.json`);
-      if (!path) {
-        setBackupStatus(null); // 用户取消,清空加载提示
-        return;
-      }
-      setBackupStatus({ text: "正在写入文件…", kind: "info" });
-      await writeTextFile(path, JSON.stringify(backup, null, 2));
-      setBackupStatus({ text: `✅ 已导出 ${backup.funds.length} 只自选`, kind: "success" });
+      const path = await exportToDownloads(JSON.stringify(backup, null, 2));
+      setBackupStatus({ text: `✅ 已导出 ${backup.funds.length} 只自选到下载目录`, kind: "success" });
       // 在 Finder 中高亮显示产物,让用户直观确认成功
       revealInFinder(path).catch(() => {/* reveal 失败不影响导出结果 */});
     } catch (e) {
       console.error("[backup] 导出失败:", e);
-      setBackupStatus({ text: "❌ 导出失败,请检查写入权限或磁盘空间", kind: "error" });
+      setBackupStatus({ text: "❌ 导出失败,请检查下载目录写入权限", kind: "error" });
     } finally {
       setBackupBusy(false);
     }
   };
 
-  /** 导入备份:先自动导出本地备份(保护)→ 校验 → 合并 → 写入 */
+  /** 导入备份:先自动导出本地备份(保护,直写下载目录)→ 选文件并校验 → 合并 → 写入 */
   const handleImport = async () => {
     setBackupBusy(true);
-    setBackupStatus({ text: "请选择要导入的备份文件…", kind: "info" });
+    setBackupStatus({ text: "正在保存保护备份(导入前的当前数据)到下载目录…", kind: "info" });
     try {
-      // 1) 选备份文件
-      const openPath = await pickOpenPath();
-      if (!openPath) {
-        setBackupStatus(null);
-        return; // 用户取消
-      }
-      // 2) 自动先导出本地当前状态作回滚保护
-      setBackupStatus({ text: "请选择保护备份的保存位置(导入前的当前数据)…", kind: "info" });
-      const today = new Date().toISOString().slice(0, 10);
-      const savePath = await pickSavePath(`menubar-fund-backup-${today}.json`);
-      if (!savePath) {
-        setBackupStatus({ text: "ℹ️ 已取消(未保存保护备份,导入中止)", kind: "info" });
-        return;
-      }
-      setBackupStatus({ text: "正在保存保护备份…", kind: "info" });
+      // 1) 自动先导出本地当前状态作回滚保护(直写下载目录,无需对话框)
       try {
         const cur = useFundStore.getState().exportPersisted();
-        await writeTextFile(savePath, JSON.stringify(serializeBackup(cur, await appVersion()), null, 2));
+        await exportToDownloads(JSON.stringify(serializeBackup(cur, await appVersion()), null, 2));
       } catch (e) {
         console.error("[backup] 保护备份失败:", e);
         setBackupStatus({ text: "❌ 保护备份保存失败,导入中止", kind: "error" });
         return;
       }
-      // 3) 读取并校验备份文件
-      setBackupStatus({ text: "正在读取并校验备份文件…", kind: "info" });
+      // 2) 选备份文件(webview input,绕开系统对话框)+ 读取并校验
+      setBackupStatus({ text: "请在弹出的选择框中选择要导入的备份文件…", kind: "info" });
+      const text = await importViaPicker();
+      if (!text) {
+        setBackupStatus({ text: "ℹ️ 已取消选择,导入中止", kind: "info" });
+        return;
+      }
       let remote;
       try {
-        const text = await readTextFile(openPath);
         remote = parseBackup(text);
       } catch (e) {
         if (e instanceof BackupParseError) {
           setBackupStatus({ text: `❌ ${e.message}`, kind: "error" });
         } else {
-          console.error("[backup] 读取失败:", e);
-          setBackupStatus({ text: "❌ 读取备份文件失败", kind: "error" });
+          console.error("[backup] 解析失败:", e);
+          setBackupStatus({ text: "❌ 解析备份文件失败", kind: "error" });
         }
         return;
       }
-      // 4) 合并 + 写入
+      // 3) 合并 + 写入
       setBackupStatus({ text: "正在合并数据…", kind: "info" });
       const local = useFundStore.getState().exportPersisted();
       const merged = mergeStates(local, remote);

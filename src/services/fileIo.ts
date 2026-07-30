@@ -1,59 +1,51 @@
-// 文件读写薄封装:隔离 Tauri dialog/fs 插件 API(spec §6.2)
+// 文件读写薄封装:隔离 Tauri fs 插件 / Rust 命令 / Webview API(spec §6.2)
 // 这一层只做 I/O,不含业务逻辑,便于测试时 mock
+//
+// 重要背景:menubar-fund 是 accessory(LSUIElement)应用,macOS 下弹系统文件对话框
+// (NSSavePanel/NSOpenPanel)会挂起不返回。故:
+// - 导出:Rust 命令 write_backup_to_downloads 直接写下载目录,绕开保存对话框
+// - 导入:用 webview 内置 <input type="file"> + FileReader,绕开打开对话框
 
 /**
- * 在 app 为前台(Regular 激活策略)期间执行 fn,完成后切回 Accessory(菜单栏/后台)。
- * 必要性:macOS 下 accessory(无 Dock 图标)应用弹 NSSavePanel/NSOpenPanel 模态框会挂起不返回,
- * 必须先切到 Regular 让 app 获得前台资格,对话框才能正常显示并返回。
+ * 导出备份:直接写入下载目录(绕开 NSSavePanel),返回写入的完整路径。
+ * @param content JSON 文本
  */
-async function withRegularPolicy<T>(fn: () => Promise<T>): Promise<T> {
+export async function exportToDownloads(content: string): Promise<string> {
   const { invoke } = await import("@tauri-apps/api/core");
-  try {
-    await invoke("set_activation_policy_regular");
-    // 激活切换需要让出主线程一帧,确保 NSApplication 状态生效
-    await new Promise((r) => setTimeout(r, 50));
-    return await fn();
-  } finally {
-    await invoke("set_activation_policy_accessory").catch(() => {});
-  }
+  return await invoke<string>("write_backup_to_downloads", { content });
 }
 
-/** 弹出"保存"对话框,返回用户选择的绝对路径;取消返回 null */
-export async function pickSavePath(defaultName: string): Promise<string | null> {
-  return withRegularPolicy(async () => {
-    const { save } = await import("@tauri-apps/plugin-dialog");
-    const path = await save({
-      defaultPath: defaultName,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    return path ?? null;
+/**
+ * 导入备份:用 webview 的 <input type="file"> 让用户选文件,FileReader 读文本。
+ * 完全绕开 NSOpenPanel(accessory 应用下会挂起)。取消选文件返回 null。
+ * @param accept 文件类型过滤,如 ".json"
+ */
+export async function importViaPicker(accept = ".json,application/json"): Promise<string | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.style.position = "fixed";
+    input.style.left = "-9999px";
+    input.onchange = () => {
+      const file = input.files?.[0];
+      if (!file) {
+        resolve(null);
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string);
+      reader.onerror = () => resolve(null);
+      reader.readAsText(file);
+    };
+    // 用户取消选择(对话框关闭但没选文件):用 window focus 事件兜底
+    // 多数 webview 下 onchange 在取消时不触发,需额外检测
+    input.addEventListener("cancel", () => resolve(null));
+    document.body.appendChild(input);
+    input.click();
+    // 清理 DOM 节点(异步,避免影响 click)
+    setTimeout(() => input.remove(), 60000);
   });
-}
-
-/** 弹出"打开"对话框,返回用户选择的绝对路径;取消返回 null */
-export async function pickOpenPath(): Promise<string | null> {
-  return withRegularPolicy(async () => {
-    const { open } = await import("@tauri-apps/plugin-dialog");
-    const path = await open({
-      multiple: false,
-      directory: false,
-      filters: [{ name: "JSON", extensions: ["json"] }],
-    });
-    // open 返回 string | string[] | null(单选时为 string | null)
-    return typeof path === "string" ? path : null;
-  });
-}
-
-/** 把文本写入指定路径(覆盖) */
-export async function writeTextFile(path: string, text: string): Promise<void> {
-  const { writeTextFile } = await import("@tauri-apps/plugin-fs");
-  await writeTextFile(path, text);
-}
-
-/** 读取指定路径的文本 */
-export async function readTextFile(path: string): Promise<string> {
-  const { readTextFile } = await import("@tauri-apps/plugin-fs");
-  return await readTextFile(path);
 }
 
 /** 在 Finder 中高亮显示指定文件(导出成功后调用,直观确认产物) */
