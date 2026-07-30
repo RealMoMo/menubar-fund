@@ -57,6 +57,20 @@ fn reveal_in_finder(path: String) -> Result<(), String> {
     Ok(())
 }
 
+/// 前端调用:临时把 app 激活策略切到 Regular(前台)。
+/// 背景:菜单栏(accessory)应用在 macOS 下弹 NSSavePanel/NSOpenPanel 模态框会挂起不返回,
+/// 必须先切到 Regular 让 app 获得前台资格。对话框结束后调用 set_activation_policy_accessory 切回。
+#[tauri::command]
+fn set_activation_policy_regular(app: tauri::AppHandle) {
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+}
+
+/// 前端调用:把 app 激活策略切回 Accessory(菜单栏/后台),恢复无 Dock 图标状态。
+#[tauri::command]
+fn set_activation_policy_accessory(app: tauri::AppHandle) {
+    let _ = app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+}
+
 /// 把悬浮窗定位到状态栏图标正下方
 /// position 是 tray 事件的物理坐标(图标点击位置)
 fn place_window(window: &tauri::WebviewWindow, position: (f64, f64)) {
@@ -108,7 +122,9 @@ pub fn run() {
             set_tray_title,
             set_tray_alert,
             set_pinned,
-            reveal_in_finder
+            reveal_in_finder,
+            set_activation_policy_regular,
+            set_activation_policy_accessory
         ])
         .setup(|app| {
             #[cfg(debug_assertions)]
