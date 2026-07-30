@@ -21,9 +21,12 @@ async function appVersion(): Promise<string> {
 interface SettingsPanelProps {
   onClose: () => void;
   onImported?: () => void;
+  /** 导入导出期间临时固定窗口(失焦不隐藏),避免切到 Finder/选择器时窗口消失。
+   *  传入 true 固定,传入 false 恢复用户原本的图钉状态。 */
+  setOpPinned?: (pinned: boolean) => void;
 }
 
-export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
+export function SettingsPanel({ onClose, onImported, setOpPinned }: SettingsPanelProps) {
   const settings = useFundStore((s) => s.settings);
   const setAlertEnabled = useFundStore((s) => s.setAlertEnabled);
   const setAlertUp = useFundStore((s) => s.setAlertUp);
@@ -40,6 +43,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   /** 导出备份:序列化 → 直接写入下载目录(绕开系统对话框)→ Finder 中高亮显示 */
   const handleExport = async () => {
     setBackupBusy(true);
+    setOpPinned?.(true); // 操作期间固定窗口,避免切到 Finder 时隐藏
     setBackupStatus({ text: "正在导出到下载目录…", kind: "info" });
     try {
       const state = useFundStore.getState().exportPersisted();
@@ -64,12 +68,14 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       });
     } finally {
       setBackupBusy(false);
+      setOpPinned?.(false); // 恢复用户原本图钉状态
     }
   };
 
   /** 导入备份:先自动导出本地备份(保护,直写下载目录)→ 选文件并校验 → 合并 → 写入 */
   const handleImport = async () => {
     setBackupBusy(true);
+    setOpPinned?.(true); // 操作期间固定窗口,避免选文件时隐藏
     setBackupStatus({ text: "正在保存保护备份(导入前的当前数据)到下载目录…", kind: "info" });
     try {
       // 1) 自动先导出本地当前状态作回滚保护(直写下载目录,文件名 pre-import 标识)
@@ -120,6 +126,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       onImported?.();
     } finally {
       setBackupBusy(false);
+      setOpPinned?.(false);
     }
   };
 

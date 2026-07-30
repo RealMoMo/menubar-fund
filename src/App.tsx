@@ -480,6 +480,10 @@ export default function App() {
         <SettingsPanel
           onClose={() => setShowSettings(false)}
           onImported={() => refresh()}
+          setOpPinned={(op) => {
+            // op=true:导入导出期间固定(失焦不隐藏);op=false:恢复用户原本图钉状态
+            invoke("set_pinned", { pinned: op || pinned });
+          }}
         />
       )}
 
