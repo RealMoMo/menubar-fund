@@ -31,7 +31,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   const setAlertMorningTime = useFundStore((s) => s.setAlertMorningTime);
   const setAlertAfternoonStart = useFundStore((s) => s.setAlertAfternoonStart);
   const [permError, setPermError] = useState<string | null>(null);
-  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<{ text: string; kind: "info" | "success" | "error" } | null>(null);
 
   /** 导出备份:序列化当前状态 → 选保存路径 → 写文件 */
   const handleExport = async () => {
@@ -43,10 +43,10 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
     if (!path) return; // 用户取消
     try {
       await writeTextFile(path, JSON.stringify(backup, null, 2));
-      setBackupStatus("✅ 备份已导出");
+      setBackupStatus({ text: `✅ 备份已导出(${backup.funds.length} 只自选)`, kind: "success" });
     } catch (e) {
       console.error("[backup] 导出失败:", e);
-      setBackupStatus("❌ 导出失败");
+      setBackupStatus({ text: "❌ 导出失败,请检查写入权限或磁盘空间", kind: "error" });
     }
   };
 
@@ -60,7 +60,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
     const today = new Date().toISOString().slice(0, 10);
     const savePath = await pickSavePath(`menubar-fund-backup-${today}.json`);
     if (!savePath) {
-      setBackupStatus("ℹ️ 已取消(未保存保护备份,导入中止)");
+      setBackupStatus({ text: "ℹ️ 已取消(未保存保护备份,导入中止)", kind: "info" });
       return;
     }
     try {
@@ -68,7 +68,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       await writeTextFile(savePath, JSON.stringify(serializeBackup(cur, await appVersion()), null, 2));
     } catch (e) {
       console.error("[backup] 保护备份失败:", e);
-      setBackupStatus("❌ 保护备份保存失败,导入中止");
+      setBackupStatus({ text: "❌ 保护备份保存失败,导入中止", kind: "error" });
       return;
     }
     // 3) 读取并校验备份文件
@@ -78,10 +78,10 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       remote = parseBackup(text);
     } catch (e) {
       if (e instanceof BackupParseError) {
-        setBackupStatus(`❌ ${e.message}`);
+        setBackupStatus({ text: `❌ ${e.message}`, kind: "error" });
       } else {
         console.error("[backup] 读取失败:", e);
-        setBackupStatus("❌ 读取备份文件失败");
+        setBackupStatus({ text: "❌ 读取备份文件失败", kind: "error" });
       }
       return;
     }
@@ -89,7 +89,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
     const local = useFundStore.getState().exportPersisted();
     const merged = mergeStates(local, remote);
     useFundStore.getState().applyImportedMerged(merged);
-    setBackupStatus(`✅ 已导入:合并后共 ${merged.funds.length} 只自选`);
+    setBackupStatus({ text: `✅ 已导入:合并后共 ${merged.funds.length} 只自选`, kind: "success" });
     onImported?.();
   };
 
@@ -205,17 +205,22 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
           <div className="detail-section">
             <h4>数据管理</h4>
             <div className="setting-hint">
-              导出当前自选与估值历史为备份文件,用于换机/重装恢复。
+              导出当前自选、估值历史与设置为备份文件;导入时智能合并(本地自选不丢失),
+              且会先自动保存一份当前数据作回滚保护。用于换机或重装恢复。
             </div>
-            <div className="setting-row">
-              <button className="icon-btn" onClick={handleExport}>
-                导出备份
+            <div className="backup-actions">
+              <button className="backup-btn" onClick={handleExport}>
+                📤 导出备份
               </button>
-              <button className="icon-btn" onClick={handleImport}>
-                导入备份
+              <button className="backup-btn" onClick={handleImport}>
+                📥 导入备份
               </button>
             </div>
-            {backupStatus && <div className="setting-error">{backupStatus}</div>}
+            {backupStatus && (
+              <div className={`backup-status is-${backupStatus.kind}`}>
+                {backupStatus.text}
+              </div>
+            )}
           </div>
         </div>
       </div>

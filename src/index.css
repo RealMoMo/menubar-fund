@@ -721,6 +721,51 @@ button {
   border-radius: 6px;
   margin-top: 8px;
 }
+
+/* ========== 数据管理(导入/导出) ========== */
+.backup-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.backup-btn {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.backup-btn:hover {
+  background: var(--bg-secondary);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.backup-btn:active {
+  transform: scale(0.99);
+}
+.backup-status {
+  font-size: 12px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  margin-top: 8px;
+  line-height: 1.5;
+  /* 默认信息态 */
+  background: var(--bg-secondary);
+  color: var(--text-secondary);
+}
+.backup-status.is-success {
+  color: var(--down); /* 跌绿=正面(中国市场习惯) */
+  background: color-mix(in srgb, var(--down) 10%, transparent);
+}
+.backup-status.is-error {
+  color: var(--up);
+  background: color-mix(in srgb, var(--up) 10%, transparent);
+}
 .setting-row input[type="number"],
 .setting-row input[type="time"] {
   width: 100px;
