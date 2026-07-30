@@ -1,15 +1,15 @@
 import { useState } from "react";
 import { useFundStore } from "../store/fundStore";
 import { ensureNotificationPermission } from "../services/notification";
-import { serializeBackup } from "../services/backup";
-import { pickSavePath, writeTextFile } from "../services/fileIo";
+import { serializeBackup, parseBackup, mergeStates, BackupParseError } from "../services/backup";
+import { pickSavePath, pickOpenPath, writeTextFile, readTextFile } from "../services/fileIo";
 
 interface SettingsPanelProps {
   onClose: () => void;
   onImported?: () => void;
 }
 
-export function SettingsPanel({ onClose }: SettingsPanelProps) {
+export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   const settings = useFundStore((s) => s.settings);
   const setAlertEnabled = useFundStore((s) => s.setAlertEnabled);
   const setAlertUp = useFundStore((s) => s.setAlertUp);
@@ -34,6 +34,49 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
       console.error("[backup] 导出失败:", e);
       setBackupStatus("❌ 导出失败");
     }
+  };
+
+  /** 导入备份:先自动导出本地备份(保护)→ 校验 → 合并 → 写入 */
+  const handleImport = async () => {
+    setBackupStatus(null);
+    // 1) 选备份文件
+    const openPath = await pickOpenPath();
+    if (!openPath) return; // 用户取消
+    // 2) 自动先导出本地当前状态作回滚保护
+    const today = new Date().toISOString().slice(0, 10);
+    const savePath = await pickSavePath(`menubar-fund-backup-${today}.json`);
+    if (!savePath) {
+      setBackupStatus("ℹ️ 已取消(未保存保护备份,导入中止)");
+      return;
+    }
+    try {
+      const cur = useFundStore.getState().exportPersisted();
+      await writeTextFile(savePath, JSON.stringify(serializeBackup(cur, "0.7.0"), null, 2));
+    } catch (e) {
+      console.error("[backup] 保护备份失败:", e);
+      setBackupStatus("❌ 保护备份保存失败,导入中止");
+      return;
+    }
+    // 3) 读取并校验备份文件
+    let remote;
+    try {
+      const text = await readTextFile(openPath);
+      remote = parseBackup(text);
+    } catch (e) {
+      if (e instanceof BackupParseError) {
+        setBackupStatus(`❌ ${e.message}`);
+      } else {
+        console.error("[backup] 读取失败:", e);
+        setBackupStatus("❌ 读取备份文件失败");
+      }
+      return;
+    }
+    // 4) 合并 + 写入
+    const local = useFundStore.getState().exportPersisted();
+    const merged = mergeStates(local, remote);
+    useFundStore.getState().applyImportedMerged(merged);
+    setBackupStatus(`✅ 已导入:合并后共 ${merged.funds.length} 只自选`);
+    onImported?.();
   };
 
   /** 开启提醒:触发系统授权弹窗,失败则弹回关闭 */
@@ -153,6 +196,9 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <div className="setting-row">
               <button className="icon-btn" onClick={handleExport}>
                 导出备份
+              </button>
+              <button className="icon-btn" onClick={handleImport}>
+                导入备份
               </button>
             </div>
             {backupStatus && <div className="setting-error">{backupStatus}</div>}
