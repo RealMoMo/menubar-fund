@@ -40,6 +40,24 @@ export function SettingsPanel({ onClose, onImported, setOpPinned }: SettingsPane
   // 结果模态弹框(完成时弹出,需用户点击关闭)
   const [modal, setModal] = useState<{ icon: string; title: string; desc: string } | null>(null);
 
+  /** 恢复用户的图钉状态,但延迟到窗口重新获焦后(或超时兜底)。
+   *  关键:导出/导入会弹 Finder/文件选择器导致窗口失焦,而该失焦事件晚于
+   *  操作完成(finally)。若 finally 里立即恢复 pinned=false,失焦事件到达时
+   *  pinned 已是 false,窗口就被隐藏了。改为等窗口重新获焦再恢复,确保
+   *  失焦期间 pinned 始终为 true。 */
+  const restorePinnedLater = () => {
+    let restored = false;
+    const doRestore = () => {
+      if (restored) return;
+      restored = true;
+      window.removeEventListener("focus", doRestore);
+      setOpPinned?.(false);
+    };
+    window.addEventListener("focus", doRestore);
+    // 兜底:若 10 秒内未获焦(用户没点回窗口),也恢复,避免永久固定
+    setTimeout(doRestore, 10000);
+  };
+
   /** 导出备份:序列化 → 直接写入下载目录(绕开系统对话框)→ Finder 中高亮显示 */
   const handleExport = async () => {
     setBackupBusy(true);
@@ -68,7 +86,7 @@ export function SettingsPanel({ onClose, onImported, setOpPinned }: SettingsPane
       });
     } finally {
       setBackupBusy(false);
-      setOpPinned?.(false); // 恢复用户原本图钉状态
+      restorePinnedLater(); // 恢复用户图钉状态(延迟到窗口重新获焦后,见 helper 注释)
     }
   };
 
@@ -126,7 +144,7 @@ export function SettingsPanel({ onClose, onImported, setOpPinned }: SettingsPane
       onImported?.();
     } finally {
       setBackupBusy(false);
-      setOpPinned?.(false);
+      restorePinnedLater();
     }
   };
 
