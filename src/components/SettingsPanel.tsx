@@ -64,7 +64,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
         const cur = useFundStore.getState().exportPersisted();
         preImportPath = await exportToDownloads(
           JSON.stringify(serializeBackup(cur, await appVersion()), null, 2),
-          "menubar-fund-pre-import"
+          "menubar-fund-pre-import-auto-backup"
         );
       } catch (e) {
         console.error("[backup] 保护备份失败:", e);
