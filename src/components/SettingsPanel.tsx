@@ -4,6 +4,20 @@ import { ensureNotificationPermission } from "../services/notification";
 import { serializeBackup, parseBackup, mergeStates, BackupParseError } from "../services/backup";
 import { pickSavePath, pickOpenPath, writeTextFile, readTextFile } from "../services/fileIo";
 
+/** 读取当前 app 版本号(缓存),用于备份文件的 appVersion 追溯字段。
+ *  Tauri 运行时下走 getVersion;非 Tauri 环境(测试)兜底 "0.0.0"。 */
+let _appVersionCache: string | null = null;
+async function appVersion(): Promise<string> {
+  if (_appVersionCache) return _appVersionCache;
+  try {
+    const { getVersion } = await import("@tauri-apps/api/app");
+    _appVersionCache = await getVersion();
+  } catch {
+    _appVersionCache = "0.0.0";
+  }
+  return _appVersionCache;
+}
+
 interface SettingsPanelProps {
   onClose: () => void;
   onImported?: () => void;
@@ -23,7 +37,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   const handleExport = async () => {
     setBackupStatus(null);
     const state = useFundStore.getState().exportPersisted();
-    const backup = serializeBackup(state, "0.7.0");
+    const backup = serializeBackup(state, await appVersion());
     const today = new Date().toISOString().slice(0, 10);
     const path = await pickSavePath(`menubar-fund-backup-${today}.json`);
     if (!path) return; // 用户取消
@@ -51,7 +65,7 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
     }
     try {
       const cur = useFundStore.getState().exportPersisted();
-      await writeTextFile(savePath, JSON.stringify(serializeBackup(cur, "0.7.0"), null, 2));
+      await writeTextFile(savePath, JSON.stringify(serializeBackup(cur, await appVersion()), null, 2));
     } catch (e) {
       console.error("[backup] 保护备份失败:", e);
       setBackupStatus("❌ 保护备份保存失败,导入中止");
