@@ -46,6 +46,90 @@ fn set_pinned(app: tauri::AppHandle, pinned: bool) {
     }
 }
 
+/// 前端调用:在 Finder 中高亮显示指定文件(导出备份后调用,让用户直观看到产物)。
+/// 用 `open -R <path>`:macOS 原生方式,会在 Finder 中打开文件所在目录并选中该文件。
+#[tauri::command]
+fn reveal_in_finder(path: String) -> Result<(), String> {
+    std::process::Command::new("open")
+        .args(["-R", &path])
+        .spawn()
+        .map_err(|e| format!("无法在 Finder 中显示: {e}"))?;
+    Ok(())
+}
+
+/// 前端调用:把备份内容直接写入下载目录(绕开 NSSavePanel 对话框——
+/// accessory 应用弹该模态框会挂起不返回)。返回写入的完整路径。
+/// 文件名格式 {prefix}-YYYY-MM-DD.json,如已存在则追加时分秒避免覆盖。
+/// prefix 用于区分用途:"menubar-fund-backup"(主动导出)/"menubar-fund-pre-import"(导入前本地快照)。
+#[tauri::command]
+fn write_backup_to_downloads(
+    app: tauri::AppHandle,
+    content: String,
+    prefix: Option<String>,
+) -> Result<String, String> {
+    use tauri::Manager;
+    let path_resolver = app.path();
+    let download_dir = path_resolver
+        .download_dir()
+        .map_err(|e| format!("无法获取下载目录: {e}"))?;
+
+    let prefix = prefix.unwrap_or_else(|| "menubar-fund-backup".to_string());
+    // 文件名:{prefix}-YYYY-MM-DD.json
+    let now = chrono_like_date();
+    let mut file_name = format!("{prefix}-{now}.json");
+    let mut full = download_dir.join(&file_name);
+    // 若已存在,追加时分秒
+    if full.exists() {
+        let ts = chrono_like_timestamp();
+        file_name = format!("{prefix}-{now}-{ts}.json");
+        full = download_dir.join(&file_name);
+    }
+
+    std::fs::write(&full, content).map_err(|e| format!("写入失败: {e}"))?;
+    Ok(full.to_string_lossy().into_owned())
+}
+
+/// 生成 YYYY-MM-DD(不引入 chrono 依赖,用系统时间)
+fn chrono_like_date() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // 简化:用本地时间(UTC+8 东八区,中国基金应用场景)。用 gmtime + 8h 近似。
+    let secs_local = secs + 8 * 3600;
+    let (y, m, d) = epoch_to_ymd(secs_local);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// 生成 HHMMSS
+fn chrono_like_timestamp() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let secs_local = secs + 8 * 3600;
+    let h = (secs_local / 3600) % 24;
+    let mi = (secs_local / 60) % 60;
+    let s = secs_local % 60;
+    format!("{h:02}{mi:02}{s:02}")
+}
+
+/// Unix 秒(UTC) → (年, 月, 日)。用经典 civil_from_days 算法。
+fn epoch_to_ymd(secs: u64) -> (i32, u32, u32) {
+    let days = (secs / 86400) as i64;
+    // 1970-01-01 对应 days。Howard Hinnant 的 civil_from_days:
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = z - era * 146097; // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; // [0, 399]
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
+    let mp = (5 * doy + 2) / 153; // [0, 11]
+    let d = doy - (153 * mp + 2) / 5 + 1; // [1, 31]
+    let m = if mp < 10 { mp + 3 } else { mp - 9 }; // [1, 12]
+    (y as i32 + (if m <= 2 { 1 } else { 0 }), m as u32, d as u32)
+}
+
 /// 把悬浮窗定位到状态栏图标正下方
 /// position 是 tray 事件的物理坐标(图标点击位置)
 fn place_window(window: &tauri::WebviewWindow, position: (f64, f64)) {
@@ -91,7 +175,13 @@ pub fn run() {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![set_tray_title, set_tray_alert, set_pinned])
+        .invoke_handler(tauri::generate_handler![
+            set_tray_title,
+            set_tray_alert,
+            set_pinned,
+            reveal_in_finder,
+            write_backup_to_downloads
+        ])
         .setup(|app| {
             #[cfg(debug_assertions)]
             {

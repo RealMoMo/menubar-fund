@@ -99,6 +99,8 @@ interface FundStore extends PersistedState {
   hydrate: (state: PersistedState) => void;
   /** 导出可持久化部分 */
   exportPersisted: () => PersistedState;
+  /** 应用导入合并后的状态(写入内存 + 触发持久化) */
+  applyImportedMerged: (merged: PersistedState) => void;
 }
 
 /** 净值日期(时间戳)转 YYYY-MM-DD */
@@ -318,4 +320,20 @@ export const useFundStore = create<FundStore>((set, get) => ({
       holidayCache: s.holidayCache,
     };
   },
+
+  applyImportedMerged: (merged) =>
+    set((s) => ({
+      // 复用 hydrate 的字段兼容处理(kind 缺省兜底、settings 合并)
+      funds: (merged.funds ?? []).map((f) => ({ ...f, kind: f.kind ?? "fund" })),
+      activeCode: merged.activeCode ?? (merged.funds.length > 0 ? merged.funds[0].code : null),
+      settings: { ...DEFAULT_SETTINGS, ...s.settings, ...merged.settings },
+      estimateHistory: merged.estimateHistory ?? {},
+      // holidayCache 保留本地不迁移
+      holidayCache: s.holidayCache,
+      // 运行时状态重置
+      alertToday: todayStr(),
+      morningChecked: new Set(),
+      afternoonNotified: new Set(),
+      alertedCodes: new Set(),
+    })),
 }));
