@@ -59,23 +59,29 @@ fn reveal_in_finder(path: String) -> Result<(), String> {
 
 /// 前端调用:把备份内容直接写入下载目录(绕开 NSSavePanel 对话框——
 /// accessory 应用弹该模态框会挂起不返回)。返回写入的完整路径。
-/// 文件名格式 menubar-fund-backup-YYYY-MM-DD.json,如已存在则追加时分秒避免覆盖。
+/// 文件名格式 {prefix}-YYYY-MM-DD.json,如已存在则追加时分秒避免覆盖。
+/// prefix 用于区分用途:"menubar-fund-backup"(主动导出)/"menubar-fund-pre-import"(导入前本地快照)。
 #[tauri::command]
-fn write_backup_to_downloads(app: tauri::AppHandle, content: String) -> Result<String, String> {
+fn write_backup_to_downloads(
+    app: tauri::AppHandle,
+    content: String,
+    prefix: Option<String>,
+) -> Result<String, String> {
     use tauri::Manager;
     let path_resolver = app.path();
     let download_dir = path_resolver
         .download_dir()
         .map_err(|e| format!("无法获取下载目录: {e}"))?;
 
-    // 文件名:menubar-fund-backup-YYYY-MM-DD.json
+    let prefix = prefix.unwrap_or_else(|| "menubar-fund-backup".to_string());
+    // 文件名:{prefix}-YYYY-MM-DD.json
     let now = chrono_like_date();
-    let mut file_name = format!("menubar-fund-backup-{now}.json");
+    let mut file_name = format!("{prefix}-{now}.json");
     let mut full = download_dir.join(&file_name);
     // 若已存在,追加时分秒
     if full.exists() {
         let ts = chrono_like_timestamp();
-        file_name = format!("menubar-fund-backup-{now}-{ts}.json");
+        file_name = format!("{prefix}-{now}-{ts}.json");
         full = download_dir.join(&file_name);
     }
 

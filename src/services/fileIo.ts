@@ -9,10 +9,15 @@
 /**
  * 导出备份:直接写入下载目录(绕开 NSSavePanel),返回写入的完整路径。
  * @param content JSON 文本
+ * @param prefix 文件名前缀,区分用途:
+ *   "menubar-fund-backup"(主动导出,默认)/"menubar-fund-pre-import"(导入前本地快照)
  */
-export async function exportToDownloads(content: string): Promise<string> {
+export async function exportToDownloads(
+  content: string,
+  prefix = "menubar-fund-backup"
+): Promise<string> {
   const { invoke } = await import("@tauri-apps/api/core");
-  return await invoke<string>("write_backup_to_downloads", { content });
+  return await invoke<string>("write_backup_to_downloads", { content, prefix });
 }
 
 /**

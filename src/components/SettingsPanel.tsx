@@ -58,10 +58,14 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
     setBackupBusy(true);
     setBackupStatus({ text: "正在保存保护备份(导入前的当前数据)到下载目录…", kind: "info" });
     try {
-      // 1) 自动先导出本地当前状态作回滚保护(直写下载目录,无需对话框)
+      // 1) 自动先导出本地当前状态作回滚保护(直写下载目录,文件名 pre-import 标识)
+      let preImportPath: string | null = null;
       try {
         const cur = useFundStore.getState().exportPersisted();
-        await exportToDownloads(JSON.stringify(serializeBackup(cur, await appVersion()), null, 2));
+        preImportPath = await exportToDownloads(
+          JSON.stringify(serializeBackup(cur, await appVersion()), null, 2),
+          "menubar-fund-pre-import"
+        );
       } catch (e) {
         console.error("[backup] 保护备份失败:", e);
         setBackupStatus({ text: "❌ 保护备份保存失败,导入中止", kind: "error" });
@@ -91,7 +95,13 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       const local = useFundStore.getState().exportPersisted();
       const merged = mergeStates(local, remote);
       useFundStore.getState().applyImportedMerged(merged);
-      setBackupStatus({ text: `✅ 已导入:合并后共 ${merged.funds.length} 只自选`, kind: "success" });
+      const preImportName = preImportPath ? preImportPath.split("/").pop() : "";
+      setBackupStatus({
+        text: `✅ 已导入:合并后共 ${merged.funds.length} 只自选${
+          preImportName ? `(导入前本地数据已存为 ${preImportName})` : ""
+        }`,
+        kind: "success",
+      });
       onImported?.();
     } finally {
       setBackupBusy(false);
