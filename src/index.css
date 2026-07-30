@@ -748,6 +748,10 @@ button {
 .backup-btn:active {
   transform: scale(0.99);
 }
+.backup-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
 .backup-status {
   font-size: 12px;
   padding: 6px 8px;

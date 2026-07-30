@@ -34,3 +34,9 @@ export async function readTextFile(path: string): Promise<string> {
   const { readTextFile } = await import("@tauri-apps/plugin-fs");
   return await readTextFile(path);
 }
+
+/** 在 Finder 中高亮显示指定文件(导出成功后调用,直观确认产物) */
+export async function revealInFinder(path: string): Promise<void> {
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("reveal_in_finder", { path });
+}

@@ -46,6 +46,17 @@ fn set_pinned(app: tauri::AppHandle, pinned: bool) {
     }
 }
 
+/// 前端调用:在 Finder 中高亮显示指定文件(导出备份后调用,让用户直观看到产物)。
+/// 用 `open -R <path>`:macOS 原生方式,会在 Finder 中打开文件所在目录并选中该文件。
+#[tauri::command]
+fn reveal_in_finder(path: String) -> Result<(), String> {
+    std::process::Command::new("open")
+        .args(["-R", &path])
+        .spawn()
+        .map_err(|e| format!("无法在 Finder 中显示: {e}"))?;
+    Ok(())
+}
+
 /// 把悬浮窗定位到状态栏图标正下方
 /// position 是 tray 事件的物理坐标(图标点击位置)
 fn place_window(window: &tauri::WebviewWindow, position: (f64, f64)) {
@@ -93,7 +104,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .invoke_handler(tauri::generate_handler![set_tray_title, set_tray_alert, set_pinned])
+        .invoke_handler(tauri::generate_handler![
+            set_tray_title,
+            set_tray_alert,
+            set_pinned,
+            reveal_in_finder
+        ])
         .setup(|app| {
             #[cfg(debug_assertions)]
             {
