@@ -480,9 +480,10 @@ export default function App() {
         <SettingsPanel
           onClose={() => setShowSettings(false)}
           onImported={() => refresh()}
-          setOpPinned={(op) => {
+          setOpPinned={async (op) => {
             // op=true:导入导出期间固定(失焦不隐藏);op=false:恢复用户原本图钉状态
-            invoke("set_pinned", { pinned: op || pinned });
+            // 必须 await,确保 Rust 端先设置好 pinned 再继续后续操作(否则失焦事件竞态导致隐藏)
+            await invoke("set_pinned", { pinned: op || pinned });
           }}
         />
       )}
