@@ -71,3 +71,62 @@ export function parseBackup(text: string): BackupFile {
     settings: settings as Settings,
   };
 }
+
+const MAX_HISTORY_DAYS = 60;
+
+/** 快照是否含收盘实际值(更完整) */
+function hasActual(s: EstimateSnapshot): boolean {
+  return s.actualReturn !== undefined || s.actualDwjz !== undefined;
+}
+
+/**
+ * 智能合并本地状态与备份(spec §4)。
+ * - funds: 本地优先,备份仅补新增
+ * - estimateHistory: 并集 + 同日期保留更完整的快照(有实际值 > 纯估算;都无留本地)
+ * - settings: 备份覆盖
+ */
+export function mergeStates(local: PersistedState, remote: BackupFile): PersistedState {
+  // --- 自选列表:本地优先,追加本地没有的 ---
+  const localCodes = new Set(local.funds.map((f) => f.code));
+  const newFunds = remote.funds.filter((f) => !localCodes.has(f.code));
+  const funds = [...local.funds, ...newFunds];
+
+  // --- 估值历史:并集 + 完整度取舍 ---
+  const estimateHistory: Record<string, EstimateSnapshot[]> = {};
+  const codes = new Set([
+    ...Object.keys(local.estimateHistory ?? {}),
+    ...Object.keys(remote.estimateHistory ?? {}),
+  ]);
+  for (const code of codes) {
+    const localList = local.estimateHistory?.[code] ?? [];
+    const remoteList = remote.estimateHistory?.[code] ?? [];
+    const byDate = new Map<string, EstimateSnapshot>();
+    // 先放本地
+    for (const s of localList) byDate.set(s.date, s);
+    // 再用备份覆盖/补入:同日期比完整度
+    for (const s of remoteList) {
+      const existing = byDate.get(s.date);
+      if (!existing) {
+        byDate.set(s.date, s);
+      } else {
+        // 备份更完整 → 取备份;否则保留本地(含两边都纯估算)
+        const backupMoreComplete = hasActual(s) && !hasActual(existing);
+        if (backupMoreComplete) byDate.set(s.date, s);
+      }
+    }
+    // 按日期升序 + 保留最近 60 天
+    const merged = [...byDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+    estimateHistory[code] = merged.slice(-MAX_HISTORY_DAYS);
+  }
+
+  // --- settings:备份覆盖 ---
+  const settings = { ...remote.settings };
+
+  return {
+    funds,
+    activeCode: funds.length > 0 ? funds[0].code : null,
+    settings,
+    estimateHistory,
+    holidayCache: local.holidayCache, // 不迁移,保留本地
+  };
+}
