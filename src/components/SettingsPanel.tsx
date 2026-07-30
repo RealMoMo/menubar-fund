@@ -31,8 +31,11 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
   const setAlertMorningTime = useFundStore((s) => s.setAlertMorningTime);
   const setAlertAfternoonStart = useFundStore((s) => s.setAlertAfternoonStart);
   const [permError, setPermError] = useState<string | null>(null);
+  // 进度提示(面板内状态条,info 态用)
   const [backupStatus, setBackupStatus] = useState<{ text: string; kind: "info" | "success" | "error" } | null>(null);
   const [backupBusy, setBackupBusy] = useState(false);
+  // 结果模态弹框(完成时弹出,需用户点击关闭)
+  const [modal, setModal] = useState<{ icon: string; title: string; desc: string } | null>(null);
 
   /** 导出备份:序列化 → 直接写入下载目录(绕开系统对话框)→ Finder 中高亮显示 */
   const handleExport = async () => {
@@ -42,12 +45,23 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       const state = useFundStore.getState().exportPersisted();
       const backup = serializeBackup(state, await appVersion());
       const path = await exportToDownloads(JSON.stringify(backup, null, 2));
-      setBackupStatus({ text: `✅ 已导出 ${backup.funds.length} 只自选到下载目录`, kind: "success" });
+      const fileName = path.split("/").pop() ?? "";
+      setBackupStatus(null);
+      setModal({
+        icon: "✅",
+        title: "导出成功",
+        desc: `已导出 ${backup.funds.length} 只自选\n文件:${fileName}\n已在 Finder 中高亮显示`,
+      });
       // 在 Finder 中高亮显示产物,让用户直观确认成功
       revealInFinder(path).catch(() => {/* reveal 失败不影响导出结果 */});
     } catch (e) {
       console.error("[backup] 导出失败:", e);
-      setBackupStatus({ text: "❌ 导出失败,请检查下载目录写入权限", kind: "error" });
+      setBackupStatus(null);
+      setModal({
+        icon: "❌",
+        title: "导出失败",
+        desc: "请检查下载目录的写入权限或磁盘空间",
+      });
     } finally {
       setBackupBusy(false);
     }
@@ -68,26 +82,25 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
         );
       } catch (e) {
         console.error("[backup] 保护备份失败:", e);
-        setBackupStatus({ text: "❌ 保护备份保存失败,导入中止", kind: "error" });
+        setBackupStatus(null);
+        setModal({ icon: "❌", title: "保护备份失败", desc: "导入前的本地快照保存失败,导入已中止" });
         return;
       }
       // 2) 选备份文件(webview input,绕开系统对话框)+ 读取并校验
       setBackupStatus({ text: "请在弹出的选择框中选择要导入的备份文件…", kind: "info" });
       const text = await importViaPicker();
       if (!text) {
-        setBackupStatus({ text: "ℹ️ 已取消选择,导入中止", kind: "info" });
-        return;
+        setBackupStatus(null);
+        return; // 用户取消,静默
       }
       let remote;
       try {
         remote = parseBackup(text);
       } catch (e) {
-        if (e instanceof BackupParseError) {
-          setBackupStatus({ text: `❌ ${e.message}`, kind: "error" });
-        } else {
-          console.error("[backup] 解析失败:", e);
-          setBackupStatus({ text: "❌ 解析备份文件失败", kind: "error" });
-        }
+        setBackupStatus(null);
+        const msg = e instanceof BackupParseError ? e.message : "解析备份文件失败";
+        if (!(e instanceof BackupParseError)) console.error("[backup] 解析失败:", e);
+        setModal({ icon: "❌", title: "文件无效", desc: msg });
         return;
       }
       // 3) 合并 + 写入
@@ -96,11 +109,13 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
       const merged = mergeStates(local, remote);
       useFundStore.getState().applyImportedMerged(merged);
       const preImportName = preImportPath ? preImportPath.split("/").pop() : "";
-      setBackupStatus({
-        text: `✅ 已导入:合并后共 ${merged.funds.length} 只自选${
-          preImportName ? `(导入前本地数据已存为 ${preImportName})` : ""
+      setBackupStatus(null);
+      setModal({
+        icon: "✅",
+        title: "导入成功",
+        desc: `合并后共 ${merged.funds.length} 只自选${
+          preImportName ? `\n导入前本地数据已存为 ${preImportName}` : ""
         }`,
-        kind: "success",
       });
       onImported?.();
     } finally {
@@ -239,6 +254,27 @@ export function SettingsPanel({ onClose, onImported }: SettingsPanelProps) {
           </div>
         </div>
       </div>
+
+      {/* 结果模态弹框(导入/导出完成时弹出) */}
+      {modal && (
+        <div className="modal-overlay" onClick={() => setModal(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-icon">{modal.icon}</div>
+            <div className="modal-title">{modal.title}</div>
+            <div className="modal-desc">
+              {modal.desc.split("\n").map((line, i) => (
+                <span key={i}>
+                  {line}
+                  <br />
+                </span>
+              ))}
+            </div>
+            <button className="modal-btn" onClick={() => setModal(null)}>
+              知道了
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
