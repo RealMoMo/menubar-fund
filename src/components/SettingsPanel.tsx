@@ -1,9 +1,12 @@
 import { useState } from "react";
 import { useFundStore } from "../store/fundStore";
 import { ensureNotificationPermission } from "../services/notification";
+import { serializeBackup } from "../services/backup";
+import { pickSavePath, writeTextFile } from "../services/fileIo";
 
 interface SettingsPanelProps {
   onClose: () => void;
+  onImported?: () => void;
 }
 
 export function SettingsPanel({ onClose }: SettingsPanelProps) {
@@ -14,6 +17,24 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const setAlertMorningTime = useFundStore((s) => s.setAlertMorningTime);
   const setAlertAfternoonStart = useFundStore((s) => s.setAlertAfternoonStart);
   const [permError, setPermError] = useState<string | null>(null);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+
+  /** 导出备份:序列化当前状态 → 选保存路径 → 写文件 */
+  const handleExport = async () => {
+    setBackupStatus(null);
+    const state = useFundStore.getState().exportPersisted();
+    const backup = serializeBackup(state, "0.7.0");
+    const today = new Date().toISOString().slice(0, 10);
+    const path = await pickSavePath(`menubar-fund-backup-${today}.json`);
+    if (!path) return; // 用户取消
+    try {
+      await writeTextFile(path, JSON.stringify(backup, null, 2));
+      setBackupStatus("✅ 备份已导出");
+    } catch (e) {
+      console.error("[backup] 导出失败:", e);
+      setBackupStatus("❌ 导出失败");
+    }
+  };
 
   /** 开启提醒:触发系统授权弹窗,失败则弹回关闭 */
   const handleToggleEnabled = async (v: boolean) => {
@@ -122,6 +143,19 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
               ℹ️ 每个交易日,按盘中估算涨幅在上午、下午收盘前各检查一次。
               下午检查起点到 15:00 收盘前持续监控。盯的是估值涨幅,是收盘前的预判。
             </div>
+          </div>
+
+          <div className="detail-section">
+            <h4>数据管理</h4>
+            <div className="setting-hint">
+              导出当前自选与估值历史为备份文件,用于换机/重装恢复。
+            </div>
+            <div className="setting-row">
+              <button className="icon-btn" onClick={handleExport}>
+                导出备份
+              </button>
+            </div>
+            {backupStatus && <div className="setting-error">{backupStatus}</div>}
           </div>
         </div>
       </div>

@@ -476,7 +476,12 @@ export default function App() {
         />
       )}
 
-      {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
+      {showSettings && (
+        <SettingsPanel
+          onClose={() => setShowSettings(false)}
+          onImported={() => refresh()}
+        />
+      )}
 
       {import.meta.env.DEV && showMock && (
         <MockPanel
