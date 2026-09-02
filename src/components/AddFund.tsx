@@ -7,6 +7,12 @@ import { NetworkError, FundNotFoundError, ParseError } from "../types/fund";
 
 interface AddFundProps {
   candidates: FundCandidate[];
+  /** 候选列表是否加载中(启动时或重试中) */
+  candidatesLoading?: boolean;
+  /** 候选列表是否加载失败(搜索不可用,提示用户可输代码直加/重试) */
+  candidatesError?: boolean;
+  /** 手动重试加载候选列表 */
+  onRetryCandidates?: () => void;
   /** 单只/批量基金添加成功后:关闭面板 + 刷新 */
   onAdded: () => void;
   /** 指数添加后:仅刷新,不关闭面板(支持连续多选) */
@@ -21,7 +27,14 @@ interface BatchResult {
   failed: { code: string; reason: string }[];
 }
 
-export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
+export function AddFund({
+  candidates,
+  candidatesLoading = false,
+  candidatesError = false,
+  onRetryCandidates,
+  onAdded,
+  onRefresh,
+}: AddFundProps) {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
@@ -59,6 +72,17 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
       )
       .slice(0, 8);
   }, [query, candidates, isBatchMode]);
+
+  // 直加兜底:输入恰好一个 6 位代码、且候选里没有精确匹配时,
+  // 显示"直接添加"入口(不依赖候选列表:列表加载失败/新发基金未收录时仍可添加)
+  const directCode =
+    !isBatchMode && /^\d{6}$/.test(query.trim()) ? query.trim() : null;
+  const showDirectAdd =
+    directCode !== null && !filtered.some((c) => c.code === directCode);
+
+  // 候选列表不可用(加载中/失败)时,搜索结果区给用户解释 + 出路
+  const candidatesUnavailable =
+    !isBatchMode && candidates.length === 0 && query.trim() !== "";
 
   // 错误信息映射
   function errMsg(e: unknown): string {
@@ -201,8 +225,18 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
       )}
 
       {/* 单代码搜索结果 */}
-      {!isBatchMode && filtered.length > 0 && (
+      {!isBatchMode && (filtered.length > 0 || showDirectAdd) && (
         <div className="search-results">
+          {showDirectAdd && directCode && (
+            <button
+              className="search-item search-item-direct"
+              onClick={() => handleAdd(directCode, directCode)}
+              disabled={loading}
+            >
+              <span className="search-item-code">{directCode}</span>
+              <span className="search-item-name">直接添加该代码</span>
+            </button>
+          )}
           {filtered.map((c) => (
             <button
               key={c.code}
@@ -215,6 +249,27 @@ export function AddFund({ candidates, onAdded, onRefresh }: AddFundProps) {
               <span className="search-item-type">{c.type}</span>
             </button>
           ))}
+        </div>
+      )}
+
+      {/* 候选列表不可用:说明 + 重试(输入 6 位代码仍可直接添加) */}
+      {candidatesUnavailable && (
+        <div className="search-unavailable">
+          {candidatesLoading ? (
+            <span>正在加载基金列表…</span>
+          ) : (
+            <>
+              <span>
+                {candidatesError ? "基金列表加载失败" : "基金列表不可用"}
+                ,输入 6 位代码可直接添加
+              </span>
+              {onRetryCandidates && (
+                <button className="retry-btn" onClick={onRetryCandidates}>
+                  重试
+                </button>
+              )}
+            </>
+          )}
         </div>
       )}
 

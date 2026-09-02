@@ -19,6 +19,7 @@ import { sortFunds, filterFunds, type SortBy } from "./services/sortFunds";
 export default function App() {
   const [candidates, setCandidates] = useState<FundCandidate[]>([]);
   const [candidatesLoading, setCandidatesLoading] = useState(true);
+  const [candidatesError, setCandidatesError] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [detailCode, setDetailCode] = useState<string | null>(null);
   const [showSettings, setShowSettings] = useState(false);
@@ -69,6 +70,39 @@ export default function App() {
   // 标记持久化数据是否已加载完成,避免初始化前用空状态覆盖磁盘
   const hydrated = useRef(false);
 
+  // ---- 搜索候选:可重入的加载器 ----
+  // 候选列表只在启动时加载一次;若当时网络抖动失败,搜索会一直搜不到任何基金
+  // (应用常驻,用户可能几天不重启)。因此加载失败不静默:记录错误态,
+  // 并在打开添加面板时自动重试(见下方 showAdd effect)。
+  const loadCandidates = useCallback(async () => {
+    setCandidatesLoading(true);
+    setCandidatesError(false);
+    try {
+      const list = await fetchFundCandidates();
+      setCandidates(list);
+    } catch (e) {
+      console.error("[candidates] 加载基金候选失败:", e);
+      setCandidatesError(true);
+    } finally {
+      setCandidatesLoading(false);
+    }
+  }, []);
+
+  // 打开添加面板时:候选为空(启动时加载失败)则自动重新加载一次。
+  // 用 ref 防抖:面板持续打开期间只自动重试一次(失败后靠手动"重试"按钮),
+  // 避免加载失败 → loading 翻转 → 再触发 → 无限循环请求。
+  const retriedOnOpen = useRef(false);
+  useEffect(() => {
+    if (!showAdd) {
+      retriedOnOpen.current = false; // 关面板重置,下次打开可再自动重试
+      return;
+    }
+    if (!retriedOnOpen.current && candidates.length === 0 && !candidatesLoading) {
+      retriedOnOpen.current = true;
+      void loadCandidates();
+    }
+  }, [showAdd, candidates.length, candidatesLoading, loadCandidates]);
+
   // ---- 初始化:加载持久化数据 + 搜索候选 + 首次刷新 ----
   useEffect(() => {
     (async () => {
@@ -94,15 +128,8 @@ export default function App() {
 
       hydrated.current = true; // 标记完成,允许后续持久化
 
-      // 加载搜索候选(失败不阻塞,搜索功能降级)
-      try {
-        const list = await fetchFundCandidates();
-        setCandidates(list);
-      } catch (e) {
-        console.error("[init] 加载基金候选失败:", e);
-      } finally {
-        setCandidatesLoading(false);
-      }
+      // 加载搜索候选(失败不阻塞;AddFund 打开时会自动重试,见 loadCandidates)
+      await loadCandidates();
 
       // 首次刷新
       refresh();
@@ -405,6 +432,9 @@ export default function App() {
       {showAdd && (
         <AddFund
           candidates={candidates}
+          candidatesLoading={candidatesLoading}
+          candidatesError={candidatesError}
+          onRetryCandidates={() => void loadCandidates()}
           onAdded={() => {
             setShowAdd(false);
             refresh();
