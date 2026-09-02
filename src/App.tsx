@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { FundCandidate, FundDetail, IndexDetail } from "./types/fund";
-import { fetchFundCandidates, fetchFundDetails } from "./services/fundApi";
+import { fetchFundCandidates, fetchFundDetails, applyLastEstimate } from "./services/fundApi";
 import { fetchIndexDetails } from "./services/indexApi";
 import { useFundStore } from "./store/fundStore";
 import { loadState, saveState } from "./store/persistence";
@@ -145,16 +145,28 @@ export default function App() {
       const merged = new Map<string, FundDetail | IndexDetail | Error>();
       for (const [k, v] of fundMap) merged.set(k, v);
       for (const [k, v] of indexMap) merged.set(k, v);
-      store.setDetails(merged);
 
-      // 采集估算快照:仅基金(指数无 estimate 概念)
+      // 采集估算快照(仅基金):用本次 fetch 的原始 detail 记录,先于回放,
+      // 避免把回放的历史估算误当作"今日实时估算"写入今日快照
       const st = useFundStore.getState();
       for (const [code, val] of merged) {
         if (!(val instanceof Error) && val.kind === "fund") {
           st.recordEstimate(code, val);
         }
       }
-      // 阈值检查(spec §3.1:挂载于刷新流程)
+      // 非交易时段回放:对本次未产生 estimate 的基金,从历史快照恢复最近一次估算,
+      // 让"估涨"在收盘后/周末仍显示与"日涨"区分的估算值(仅作用于 UI 缓存)
+      const detailsForUi = new Map<string, FundDetail | IndexDetail | Error>();
+      for (const [code, val] of merged) {
+        if (!(val instanceof Error) && val.kind === "fund" && !val.estimate) {
+          detailsForUi.set(code, applyLastEstimate(val, st.estimateHistory[code]));
+        } else {
+          detailsForUi.set(code, val);
+        }
+      }
+      store.setDetails(detailsForUi);
+
+      // 阈值检查:用原始 merged(不含历史回放,避免非交易时段基于旧估算误触发告警)
       await checkAlerts(merged);
       // 触发态图标管理:有 alerted 则亮,否则灭
       await syncTrayAlert();
@@ -454,6 +466,7 @@ export default function App() {
               errorMsg={errors.get(item.code)}
               active={activeCode === item.code}
               draggable={canDrag}
+              sortBy={sortBy}
               onSelect={() => store.setActiveCode(item.code)}
               onOpenDetail={() => setDetailCode(item.code)}
               onRemove={() => handleRemove(item.code)}

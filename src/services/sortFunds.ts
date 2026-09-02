@@ -21,7 +21,7 @@ export function sortValue(
 ): number {
   // 指数没有 estimate/syl1n;est/day 都用 changePct,year 无值排末尾
   if (detail?.kind === "index") {
-    if (sortBy === "year") return -Infinity;
+    if (sortBy === "year") return detail.return1y ?? -Infinity;
     return detail.changePct;
   }
   switch (sortBy) {

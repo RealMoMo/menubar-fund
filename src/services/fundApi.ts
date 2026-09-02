@@ -10,6 +10,7 @@ import type {
   StockQuote,
 } from "../types/fund";
 import { NetworkError } from "../types/fund";
+import type { EstimateSnapshot } from "../store/fundStore";
 import { parsePingzhongdata, parseFundSearch } from "./parse";
 import { fetchText, fetchJson } from "./http";
 
@@ -243,6 +244,35 @@ export function shouldEstimate(now: Date = new Date()): boolean {
   const minutes = now.getHours() * 60 + now.getMinutes();
   // 9:30-15:00 连续(含午休)
   return minutes >= 570 && minutes <= 900;
+}
+
+/**
+ * 非交易时段回放:若本次 fetch 未产生盘中估算(detail.estimate 为空),
+ * 从估算历史取最近一个交易日的快照恢复 estimate,让"估涨"在收盘后/周末
+ * 仍显示最近一次盘中估算(而非退化为"日涨"用的 equityReturn)。
+ *
+ * 快照缺 estGztime(老数据)时,用其日期当天 15:00 兜底,
+ * 确保跨天展示为日期而非误导性的时分。
+ */
+export function applyLastEstimate(
+  detail: FundDetail,
+  snapshots: EstimateSnapshot[] | undefined
+): FundDetail {
+  if (detail.estimate) return detail; // 交易时段已实时估算,不覆盖
+  if (!snapshots || snapshots.length === 0) return detail;
+  const snap = snapshots[snapshots.length - 1]; // 最近一天
+  if (snap.estGszl == null || snap.estGsz == null) return detail;
+  const estGztime =
+    snap.estGztime ?? new Date(`${snap.date}T15:00:00`).getTime();
+  return {
+    ...detail,
+    estimate: {
+      estGsz: snap.estGsz,
+      estGszl: snap.estGszl,
+      estGztime,
+      coverage: snap.coverage,
+    },
+  };
 }
 
 /**

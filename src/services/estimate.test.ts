@@ -1,7 +1,8 @@
 // 盘中估算算法单元测试(加权混合模型)
 import { describe, it, expect } from "vitest";
-import { computeEstimate, isTradingHours } from "./fundApi";
-import type { HoldingStock, StockQuote } from "../types/fund";
+import { computeEstimate, isTradingHours, applyLastEstimate } from "./fundApi";
+import type { FundDetail, HoldingStock, StockQuote } from "../types/fund";
+import type { EstimateSnapshot } from "../store/fundStore";
 
 function mkHolding(code: string, weight: number): HoldingStock {
   return { raw: `0.${code}`, market: "0", code, weight };
@@ -133,5 +134,59 @@ describe("isTradingHours 交易时段判断", () => {
   it("边界:9:30 返回 true,9:29 返回 false", () => {
     expect(isTradingHours(new Date("2026-07-22T09:30:00+08:00"))).toBe(true);
     expect(isTradingHours(new Date("2026-07-22T09:29:00+08:00"))).toBe(false);
+  });
+});
+
+describe("applyLastEstimate 非交易时段回放最近一次估算", () => {
+  function mkDetail(over: Partial<FundDetail> = {}): FundDetail {
+    return {
+      kind: "fund",
+      code: "000001",
+      name: "测试",
+      isHB: false,
+      dwjz: 1.5,
+      dwjzDate: 0,
+      equityReturn: 0,
+      netWorthTrend: [],
+      managers: [],
+      holdings: [],
+      syl1n: 10,
+      ...over,
+    };
+  }
+  function mkSnap(over: Partial<EstimateSnapshot> = {}): EstimateSnapshot {
+    return { date: "2026-08-12", estGszl: 2.5, estGsz: 1.538, ...over };
+  }
+
+  it("已有 estimate(交易时段实时)不覆盖", () => {
+    const est = { estGsz: 1.6, estGszl: 1.0, estGztime: 123 };
+    const d = mkDetail({ estimate: est });
+    // 交易时段已实时估算,即使有历史快照也不覆盖
+    expect(applyLastEstimate(d, [mkSnap()]).estimate).toBe(est);
+  });
+
+  it("无快照不恢复", () => {
+    const d = mkDetail();
+    expect(applyLastEstimate(d, undefined).estimate).toBeUndefined();
+    expect(applyLastEstimate(d, []).estimate).toBeUndefined();
+  });
+
+  it("取最后一条快照恢复 estimate(含 coverage 与时间戳)", () => {
+    const d = mkDetail();
+    const snaps = [
+      mkSnap({ date: "2026-08-11", estGszl: 1.0, estGsz: 1.515, estGztime: 1000, coverage: 0.4 }),
+      mkSnap({ date: "2026-08-12", estGszl: 2.5, estGsz: 1.538, estGztime: 2000, coverage: 0.48 }),
+    ];
+    const out = applyLastEstimate(d, snaps);
+    expect(out.estimate?.estGszl).toBe(2.5);
+    expect(out.estimate?.estGsz).toBe(1.538);
+    expect(out.estimate?.estGztime).toBe(2000);
+    expect(out.estimate?.coverage).toBe(0.48);
+  });
+
+  it("老快照缺 estGztime,用日期当天 15:00 兜底(跨天展示为日期而非误导性时分)", () => {
+    const d = mkDetail();
+    const out = applyLastEstimate(d, [mkSnap({ date: "2026-08-10" })]);
+    expect(out.estimate?.estGztime).toBe(new Date("2026-08-10T15:00:00").getTime());
   });
 });

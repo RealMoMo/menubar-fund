@@ -1,6 +1,18 @@
 import type { FundDetail, FundItem, IndexDetail } from "../types/fund";
+import type { SortBy } from "../services/sortFunds";
 import { formatNetValue, formatPercent, trend, formatDate, formatTime, dataLabel } from "../utils/format";
 import { useFundStore } from "../store/fundStore";
+
+/** 时间戳与"今天"是否同一天(本地时区,仅比 YYYY-MM-DD) */
+function isSameDay(ts: number, now = Date.now()): boolean {
+  const d = new Date(ts);
+  const n = new Date(now);
+  return (
+    d.getFullYear() === n.getFullYear() &&
+    d.getMonth() === n.getMonth() &&
+    d.getDate() === n.getDate()
+  );
+}
 
 interface FundRowProps {
   item: FundItem;
@@ -9,6 +21,8 @@ interface FundRowProps {
   active: boolean;
   /** 是否可拖拽(仅"默认"排序模式下启用,显示拖拽手柄) */
   draggable?: boolean;
+  /** 当前排序模式:"1年"模式下基金行内涨幅改显示近1年收益率 */
+  sortBy?: SortBy;
   onSelect: () => void;
   onOpenDetail: () => void;
   onRemove: () => void;
@@ -22,6 +36,7 @@ export function FundRow({
   errorMsg,
   active,
   draggable = false,
+  sortBy,
   onSelect,
   onOpenDetail,
   onRemove,
@@ -30,31 +45,44 @@ export function FundRow({
   // 当天是否触发过阈值(辅助提示,spec §5.6)
   const alerted = useFundStore((s) => s.alertedCodes.has(item.code));
   const isIndex = detail?.kind === "index";
+  const fundDetail = !isIndex ? (detail as FundDetail | undefined) : undefined;
+  const indexDetail = isIndex ? (detail as IndexDetail | undefined) : undefined;
+  // "1年"排序模式:基金用 syl1n(近一年收益率),指数用 return1y(K线推算),行内涨幅改显示该值
+  const isYearMode =
+    sortBy === "year" &&
+    ((!!fundDetail && fundDetail.syl1n != null) ||
+      (!!indexDetail && indexDetail.return1y != null));
 
-  // 指数:点位 + changePct;基金:估算优先,否则净值
-  const est = detail?.kind === "fund" ? detail.estimate : undefined;
+  // 指数:点位 + changePct;基金:估算优先,否则净值;1年模式用实际净值
+  const est = fundDetail?.estimate;
   const showEstimate = !!est;
   const value = isIndex
     ? (detail as IndexDetail | undefined)?.price ?? 0
-    : showEstimate
-      ? est!.estGsz
-      : (detail as FundDetail | undefined)?.dwjz ?? 0;
-  const ret = isIndex
-    ? (detail as IndexDetail | undefined)?.changePct ?? 0
-    : showEstimate
-      ? est!.estGszl
-      : (detail as FundDetail | undefined)?.equityReturn ?? 0;
+    : isYearMode
+      ? (fundDetail!.dwjz ?? 0)
+      : showEstimate
+        ? est!.estGsz
+        : (fundDetail?.dwjz ?? 0);
+  const ret = isYearMode
+    ? isIndex
+      ? (indexDetail!.return1y as number)
+      : (fundDetail!.syl1n as number)
+    : isIndex
+      ? (indexDetail?.changePct ?? 0)
+      : showEstimate
+        ? est!.estGszl
+        : (fundDetail?.equityReturn ?? 0);
   const tr = trend(ret);
-  // 数据来源标签:基金盘中=估,收盘实际看日期今/昨;指数实时=实·今,非今日=实·昨
+  // 数据来源标签:1年模式="1年";基金盘中=估,收盘实际看日期今/昨;指数实时=实·今,非今日=实·昨
   const dataDateTs = isIndex
     ? (detail as IndexDetail | undefined)?.tradeDate ?? 0
-    : (detail as FundDetail | undefined)?.dwjzDate ?? 0;
-  const label = detail ? dataLabel(showEstimate, dataDateTs) : "";
+    : (fundDetail?.dwjzDate ?? 0);
+  const label = isYearMode ? "1年" : detail ? dataLabel(showEstimate, dataDateTs) : "";
   const valueTime = isIndex
     ? (detail as IndexDetail | undefined)?.quoteTime ?? 0
     : showEstimate
       ? est!.estGztime
-      : (detail as FundDetail | undefined)?.dwjzDate ?? 0;
+      : (fundDetail?.dwjzDate ?? 0);
 
   const handleRemoveClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -102,14 +130,22 @@ export function FundRow({
             {detail && (
               <span
                 className={`data-badge data-badge-${
-                  label === "估" ? "est" : label === "实·今" ? "real-today" : "real-prev"
+                  label === "估"
+                    ? "est"
+                    : label === "实·今"
+                      ? "real-today"
+                      : label === "1年"
+                        ? "year"
+                        : "real-prev"
                 }`}
                 title={
                   label === "估"
                     ? "盘中估算值(基于持仓推算)"
                     : label === "实·今"
                       ? "今日收盘实际数据"
-                      : "上一交易日实际数据"
+                      : label === "1年"
+                        ? "近一年收益率"
+                        : "上一交易日实际数据"
                 }
               >
                 {label}
@@ -126,15 +162,25 @@ export function FundRow({
             <span className={`fund-return fund-return-${tr}`}>
               {formatPercent(ret)}
             </span>
-            {/* 盘中估算时,额外小字显示收盘净值(估+实都呈现) */}
-            {showEstimate && !isIndex && (
+            {/* 盘中估算时,额外小字显示收盘净值(估+实都呈现)。1年模式不显示 */}
+            {showEstimate && !isIndex && !isYearMode && (
               <span className="fund-dwjz-sub" title="上一交易日收盘净值">
                 收{formatNetValue((detail as FundDetail).dwjz)}
               </span>
             )}
-            <span className="fund-date">
-              {showEstimate || isIndex ? formatTime(valueTime) : formatDate(valueTime)}
-            </span>
+            {/* 1年模式不显示时刻(近1年收益率无具体时点)。
+                估涨时间:当天显示时分,跨天(收盘后回放)显示日期,避免误导 */}
+            {!isYearMode && (
+              <span className="fund-date">
+                {isIndex
+                  ? formatTime(valueTime)
+                  : showEstimate
+                    ? isSameDay(valueTime)
+                      ? formatTime(valueTime)
+                      : formatDate(valueTime)
+                    : formatDate(valueTime)}
+              </span>
+            )}
           </div>
         ) : (
           <span className="fund-loading">加载中…</span>

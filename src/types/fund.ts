@@ -156,6 +156,8 @@ export interface IndexDetail {
   quoteTime: number;
   /** 最新交易日(由 K 线最后一根日期确定,ms) */
   tradeDate: number;
+  /** 近1年涨跌幅 (%) —— 由 K线"一年前点位"推算,供"1年"排序/显示用。无数据时 undefined */
+  return1y?: number;
   /** 历史日K(供详情页走势图),降级时可能为空数组 */
   klines: IndexKlinePoint[];
 }

@@ -3,9 +3,11 @@ import {
   parseTencentQuote,
   parseTencentQuotes,
   parseTencentKlines,
+  calcReturn1y,
   PRESET_INDICES,
 } from "./indexApi";
 import { FundNotFoundError } from "../types/fund";
+import type { IndexKlinePoint } from "../types/fund";
 import quoteText from "./__fixtures__/index_quote_sh000001.txt?raw";
 import klineRaw from "./__fixtures__/index_kline_sh000001.json";
 
@@ -145,5 +147,49 @@ describe("PRESET_INDICES 预设清单", () => {
     expect(names).toContain("恒生科技");
     expect(names).toContain("标普500");
     expect(names).toContain("纳斯达克");
+  });
+});
+
+const NOW = new Date("2026-08-13T12:00:00").getTime();
+function kp(date: string, close: number): IndexKlinePoint {
+  const [y, m, d] = date.split("-").map(Number);
+  return { x: new Date(y, m - 1, d).getTime(), y: close, equityReturn: 0 };
+}
+
+describe("calcReturn1y 由日K推算近一年涨跌幅", () => {
+  it("用一年前(稍早最近交易日)的点位为基准", () => {
+    // 一年前 ≈ 2025-08-13;取 2025-08-11(3000)
+    const klines = [kp("2025-08-11", 3000), kp("2026-08-13", 3300)];
+    // (3300-3000)/3000*100 = 10
+    expect(calcReturn1y(klines, 3300, NOW)).toBeCloseTo(10, 2);
+  });
+
+  it("多个 <= 一年前的点取最后一个(最近的)", () => {
+    const klines = [
+      kp("2025-07-01", 2900),
+      kp("2025-08-11", 3000),
+      kp("2026-08-13", 3300),
+    ];
+    expect(calcReturn1y(klines, 3300, NOW)).toBeCloseTo(10, 2);
+  });
+
+  it("数据不足一年(无一年前的点)返回 undefined,避免短期数据误导", () => {
+    // 只有近半年数据,没有早于一年前的点
+    const klines = [kp("2026-02-13", 3100), kp("2026-08-13", 3300)];
+    expect(calcReturn1y(klines, 3300, NOW)).toBeUndefined();
+  });
+
+  it("下跌为负值", () => {
+    const klines = [kp("2025-08-11", 3300), kp("2026-08-13", 3000)];
+    // (3000-3300)/3300*100 ≈ -9.09
+    expect(calcReturn1y(klines, 3000, NOW)).toBeCloseTo(-9.0909, 1);
+  });
+
+  it("空 klines 返回 undefined", () => {
+    expect(calcReturn1y([], 3300, NOW)).toBeUndefined();
+  });
+
+  it("price<=0 返回 undefined", () => {
+    expect(calcReturn1y([kp("2025-08-11", 3000)], 0, NOW)).toBeUndefined();
   });
 });

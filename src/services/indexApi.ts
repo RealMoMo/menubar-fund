@@ -146,6 +146,32 @@ export function parseTencentKlines(
   return points;
 }
 
+/**
+ * 由日K推算近一年涨跌幅:取"一年前(或稍早最近交易日)"收盘点位为基准,
+ * (现价 - 基准) / 基准 * 100。K线不足一年时用最早可用点(近似)。
+ * @param klines 日K(按时间升序)
+ * @param currentPrice 现价(最新点位)
+ * @param now 当前时间戳(测试可注入)
+ */
+export function calcReturn1y(
+  klines: IndexKlinePoint[],
+  currentPrice: number,
+  now: number = Date.now()
+): number | undefined {
+  if (klines.length === 0 || currentPrice <= 0) return undefined;
+  const oneYearAgo = now - 365 * 24 * 3600 * 1000;
+  // klines 升序:找 <= 一年前 的最后一个点(一年前或稍早的最近交易日)
+  let base: IndexKlinePoint | undefined;
+  for (const k of klines) {
+    if (k.x <= oneYearAgo) base = k;
+    else break;
+  }
+  // 数据不足一年(无一年前的点)→ 不算,返回 undefined。
+  // 避免用短期数据(或仅 1 根)算出误导性的"近1年"值(如 0%)
+  if (!base || base.y <= 0) return undefined;
+  return ((currentPrice - base.y) / base.y) * 100;
+}
+
 // ============ 网络拉取 ============
 
 const TENCENT_QUOTE_URL = (codes: string[]) =>
@@ -158,7 +184,7 @@ const TENCENT_KLINE_URL = (secid: string, lmt: number) =>
  * 拉单个指数:实时行情 + 近 N 根日K
  * K 线失败不整体失败(降级为 klines=[])
  */
-export async function fetchIndexDetail(secid: string, klineLimit = 90): Promise<IndexDetail> {
+export async function fetchIndexDetail(secid: string, klineLimit = 320): Promise<IndexDetail> {
   // 实时行情:腾讯返回 GBK,用 fetchBytes 拿原始字节再解码
   const quoteBuf = await fetchBytes(TENCENT_QUOTE_URL([secid]));
   const quoteText = decodeBytes(quoteBuf, "gbk");
@@ -187,6 +213,7 @@ export async function fetchIndexDetail(secid: string, klineLimit = 90): Promise<
     low: q.low,
     quoteTime: q.quoteTime,
     tradeDate,
+    return1y: calcReturn1y(klines, q.price),
     klines,
   };
 }
@@ -198,7 +225,7 @@ export async function fetchIndexDetail(secid: string, klineLimit = 90): Promise<
 export async function fetchIndexDetails(
   secids: string[],
   concurrency = 5,
-  klineLimit = 90
+  klineLimit = 320
 ): Promise<Map<string, IndexDetail | Error>> {
   const result = new Map<string, IndexDetail | IndexDetail | Error>();
   if (secids.length === 0) return result;
@@ -243,6 +270,7 @@ export async function fetchIndexDetails(
         low: q.low,
         quoteTime: q.quoteTime,
         tradeDate,
+        return1y: calcReturn1y(klines, q.price),
         klines,
       });
     }

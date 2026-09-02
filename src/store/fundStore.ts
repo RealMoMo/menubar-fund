@@ -18,6 +18,8 @@ export interface EstimateSnapshot {
   estGszl: number;
   /** 估算净值 */
   estGsz: number;
+  /** 估算时间戳 (ms)。非交易时段回放"最近一次估算"用,展示时跨天显示日期 */
+  estGztime?: number;
   /** 收盘实际涨幅 (%) —— 收盘后回填 */
   actualReturn?: number;
   /** 收盘实际单位净值 —— 收盘后回填 */
@@ -269,12 +271,14 @@ export const useFundStore = create<FundStore>((set, get) => ({
           todaySnap.estGszl = est.estGszl;
           todaySnap.estGsz = est.estGsz;
           todaySnap.coverage = est.coverage;
+          todaySnap.estGztime = est.estGztime;
         } else {
           list.push({
             date: today,
             estGszl: est.estGszl,
             estGsz: est.estGsz,
             coverage: est.coverage,
+            estGztime: est.estGztime,
           });
         }
       }
