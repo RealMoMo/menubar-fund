@@ -220,7 +220,18 @@ menubar-fund/
 
 macOS 26 起,**未签名 .app bundle 无法注册状态栏项**(系统策略收紧,与本应用代码无关)。
 本应用未做 Apple Developer 签名,因此 `.app` / `.dmg` 形式在 macOS 26 上状态栏图标不会显示。
-**解法是用 release 编译的裸二进制 + LaunchAgent**(开机自启、崩溃自动重启):
+**解法是用 release 编译的裸二进制 + LaunchAgent**(开机自启、崩溃自动重启)。
+
+> **macOS 27 用户需使用 0.8.1 及以上版本**。macOS 27 改了状态栏的点击分发,0.8.0 及更早版本左键点击只会弹出
+> 「退出」菜单、悬浮窗不显示(详见[排障文档](docs/troubleshooting-macos26-status-bar.md))。
+
+**方式一:下载 release 包(免编译)** —— 前往 [Releases](../../releases) 下载 `menubar-fund-<版本>-macos26.zip`,解压后运行:
+
+```bash
+./install.sh                 # 安装裸二进制 + LaunchAgent,并立即启动
+```
+
+**方式二:从源码构建**:
 
 ```bash
 git clone https://github.com/RealMoMo/menubar-fund.git
