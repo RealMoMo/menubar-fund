@@ -4,7 +4,7 @@
 use std::sync::{Arc, Mutex};
 use tauri::{
     Manager,
-    menu::{Menu, MenuItem},
+    menu::{ContextMenu, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     LogicalPosition,
 };
@@ -192,44 +192,69 @@ pub fn run() {
                 )?;
             }
 
-            // 右键菜单(基础项:退出)。左键单击仍走 toggle 悬浮窗。
+            // 退出菜单(基础项:退出)。
+            // macOS 27 起,状态项只要挂了 menu,系统就会在左键点击时直接弹出该菜单并吞掉点击事件
+            // (tray-icon 的 show_menu_on_left_click(false) 拦不住),所以 macOS 上不把菜单挂到托盘,
+            // 改为收到右键抬起事件后手动弹出。左键单击仍走 toggle 悬浮窗。
             let quit_item = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&quit_item])?;
 
             // 创建状态栏图标
             // 注意:tray 必须 manage 到 app,否则 setup 结束后局部变量被 drop,
             // 图标会被销毁导致状态栏不显示
-            let tray = TrayIconBuilder::with_id("main-tray")
+            let tray_builder = TrayIconBuilder::with_id("main-tray")
                 .tooltip("状态栏基金")
                 .icon(app.default_window_icon().cloned().unwrap())
                 .icon_as_template(true)
                 .title("¥--")
                 .show_menu_on_left_click(false)
-                .menu(&menu)
                 .on_menu_event(|app, event| {
-                    // 右键菜单点击
+                    // 退出菜单点击
                     if event.id().as_ref() == "quit" {
                         app.exit(0);
                     }
-                })
-                .on_tray_icon_event(|tray, event| {
-                    // 只响应左键单击抬起
+                });
+
+            // 其他平台照旧把菜单挂到托盘,由系统负责弹出
+            #[cfg(not(target_os = "macos"))]
+            let tray_builder = tray_builder.menu(&menu);
+
+            // macOS:菜单由下面的右键事件处理手动弹出,闭包持有它以保活
+            #[cfg(target_os = "macos")]
+            let quit_menu = menu.clone();
+
+            let tray = tray_builder
+                .on_tray_icon_event(move |tray, event| {
+                    // 只响应单击抬起
                     let app = tray.app_handle();
                     if let TrayIconEvent::Click {
-                        button: MouseButton::Left,
+                        button,
                         button_state: MouseButtonState::Up,
                         position,
                         ..
                     } = event
                     {
-                        if let Some(window) = app.get_webview_window("main") {
-                            if window.is_visible().unwrap_or(false) {
-                                let _ = window.hide();
-                            } else {
-                                place_window(&window, (position.x, position.y));
-                                let _ = window.show();
-                                let _ = window.set_focus();
+                        match button {
+                            // 左键:toggle 悬浮窗
+                            MouseButton::Left => {
+                                if let Some(window) = app.get_webview_window("main") {
+                                    if window.is_visible().unwrap_or(false) {
+                                        let _ = window.hide();
+                                    } else {
+                                        place_window(&window, (position.x, position.y));
+                                        let _ = window.show();
+                                        let _ = window.set_focus();
+                                    }
+                                }
                             }
+                            // 右键:在鼠标处弹出退出菜单
+                            #[cfg(target_os = "macos")]
+                            MouseButton::Right => {
+                                if let Some(window) = app.get_window("main") {
+                                    let _ = quit_menu.popup(window);
+                                }
+                            }
+                            _ => {}
                         }
                     }
                 })

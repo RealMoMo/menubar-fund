@@ -8,6 +8,7 @@
 - **根因**:macOS 26 (Tahoe) 起,对**未签名(或仅 ad-hoc 签名)的 `.app` bundle** 注册状态栏项有限制。`.app` 形式无论怎么改代码/配置都不显示
 - **解法**:用 `npm run tauri build` 生成的**裸二进制** `src-tauri/target/release/menubar-fund` + LaunchAgent(开机自启),不要用 `.app` / `.dmg` 形式分发
 - **一键安装**:`npm run tauri build && ./scripts/install.sh`
+- **macOS 27 上点击只弹「退出」菜单、悬浮窗不出来**:不是本问题,看[第八节](#八macos-27左键点击只弹退出菜单悬浮窗不出来)(0.8.1 已修)
 
 ---
 
@@ -119,7 +120,7 @@ launchctl load   ~/Library/LaunchAgents/com.menubarfund.plist   # 启动
 # 1. dev 模式:状态栏应显示
 npm run tauri dev
 
-# 2. release 裸二进制:状态栏应显示
+# 2. release 裸二进制:状态栏应显示;左键弹出/收起悬浮窗,右键弹出「退出」菜单
 npm run tauri build
 ./src-tauri/target/release/menubar-fund &
 
@@ -128,3 +129,53 @@ open ./src-tauri/target/release/bundle/macos/menubar-fund.app
 ```
 
 任何对 `src-tauri/src/lib.rs` 的 tray 代码改动,都要跑 1 和 2 确认状态栏图标正常。
+
+## 八、macOS 27:左键点击只弹「退出」菜单,悬浮窗不出来
+
+> **适用**:macOS 27(实测 27.3 / Build 26C62)。**症状**:点状态栏图标,弹出的是只有「退出」的原生下拉菜单,
+> 悬浮窗不出现。升级前(macOS 26)同一个二进制完全正常。
+
+### 根因
+
+- tray-icon(0.24.1)在 macOS 上会把菜单**直接挂到 `NSStatusItem.menu`**。
+  `show_menu_on_left_click(false)` 并不能阻止菜单弹出,它只是让 tray-icon 叠在按钮上的视图不去主动 `performClick`,
+  实际靠这个叠加视图"吞掉"左键事件来阻止菜单。
+- macOS 27 改了状态栏的事件分发:状态项只要挂了 `menu`,**系统在左键点击时直接弹菜单,
+  鼠标事件不再送达按钮的子视图(按钮的 target/action 也不触发)**。点击回调根本收不到,悬浮窗自然不显示。
+  右键事件不受影响。
+- 用独立探针程序实测(裸二进制,CGEvent 模拟真实点击):
+
+| 状态项写法 | 左键 | 右键 |
+|-----------|------|------|
+| `menu` + 叠加视图(tray-icon 现状) | ❌ 系统直接弹菜单,视图收不到事件 | ✅ 事件正常送达 |
+| 无 `menu` + 叠加视图 | ✅ 事件正常送达 | ✅ 事件正常送达 |
+| 无 `menu` + 按钮 target/action | ✅ | ✅ |
+| `menu` + 按钮 target/action | ❌ 同样被系统拦截 | ❌ |
+
+### 解法(0.8.1 起)
+
+macOS 上**不把菜单挂到托盘**(`TrayIconBuilder` 不调 `.menu()`),左键点击事件恢复送达 → 照旧 toggle 悬浮窗;
+右键抬起时在 `on_tray_icon_event` 里手动 `menu.popup(window)` 弹出退出菜单(Tauri 公开 API,
+底层是 `popUpMenuPositioningItem:atLocation:inView:` 在鼠标处弹出)。其他平台保持原样(菜单照旧挂托盘)。
+
+两个容易踩的小坑:`popup` 要把 `tauri::menu::ContextMenu` trait 引入作用域;取 `Window` 的 `get_window()`
+在 Tauri 2.11 里需要 `tauri` 开 `unstable` feature(`WebviewWindow` 没有公开的转换方法)。
+
+另外**手工验证别用 `cargo build --release`**:tauri 的 `build.rs` 里 `dev = !has_feature("custom-protocol")`,
+直接 cargo 编译不带这个 feature 就是开发模式(去连 localhost 的 dev server),面板全白、托盘标题停在 `¥--`。
+必须用 `npm run tauri build`。
+
+### 排查手段(下次升级系统再用)
+
+```bash
+# 注意:zsh 里 log 是内建命令,必须写全路径 /usr/bin/log
+/usr/bin/log show --last 10m --style compact --predicate 'process == "menubar-fund"'
+```
+
+- 点击后出现 `_NSGlassEffectWindow` / `NSMenuBarNavigateAction` → 系统弹了原生菜单
+- 点击后 **没有** `isViewVisible(): ... window visible 1` → 悬浮窗根本没显示(点击回调没跑)
+- 对比升级前的日志(同一二进制在 macOS 26 上点击后有 `window visible 1`、从未出现 `_NSGlassEffectWindow`),即可断定是系统行为变了
+
+另外注意**双实例**:`/Applications/menubar-fund.app`(旧版)和 LaunchAgent 裸二进制可能同时在跑。
+旧版 `.app` 在 macOS 26+ 没有状态栏图标,是看不见的"幽灵"实例,还会和新版抢写同一份数据文件。
+先 `ps aux | grep menubar-fund` 确认只有一个实例,旧版 `.app` 可以直接删掉。
