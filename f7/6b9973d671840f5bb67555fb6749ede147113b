@@ -1,0 +1,33 @@
+README.md
+  4c37c05192f04dfe 223-234
+scripts/install.sh
+  4c37c05192f04dfe 8-10,32-35,38-39,47-49,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.6",
+  "base_commit_sha": "f76b9973d671840f5bb67555fb6749ede147113b",
+  "prompts": {
+    "4c37c05192f04dfe": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_6a4f5591-421b-42c4-b36c-e1546a1b8cb0",
+        "model": "GLM-5.4"
+      },
+      "human_author": "moweiye <moweiye@cvte.com>",
+      "messages": [],
+      "total_additions": 0,
+      "total_deletions": 0,
+      "accepted_lines": 25,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/d40c3e2f1ec6b98f81eebfc3cfcae78bb448e3e84fa59fa11a6617453220c491",
+      "token_usage": {
+        "input_tokens": 15531709,
+        "output_tokens": 134313,
+        "cache_read_tokens": 15314624,
+        "cache_creation_tokens": 0,
+        "total_cost": 0.0
+      }
+    }
+  }
+}
