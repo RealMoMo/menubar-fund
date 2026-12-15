@@ -1,0 +1,39 @@
+docs/troubleshooting-macos26-status-bar.md
+  4c37c05192f04dfe 11,123,132-181
+src-tauri/Cargo.toml
+  4c37c05192f04dfe 3,22
+src-tauri/tauri.conf.json
+  4c37c05192f04dfe 4
+src-tauri/src/lib.rs
+  4c37c05192f04dfe 7,195-198,205,212,216-228,231,237-255,257
+package.json
+  4c37c05192f04dfe 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.9.6",
+  "base_commit_sha": "60b56395cc9cf27d5f5f587cb5c46aa52bd1e356",
+  "prompts": {
+    "4c37c05192f04dfe": {
+      "agent_id": {
+        "tool": "zcode",
+        "id": "sess_6a4f5591-421b-42c4-b36c-e1546a1b8cb0",
+        "model": "GLM-5.4"
+      },
+      "human_author": "moweiye <moweiye@cvte.com>",
+      "messages": [],
+      "total_additions": 122,
+      "total_deletions": 28,
+      "accepted_lines": 122,
+      "overriden_lines": 0,
+      "messages_url": "https://gitai.cvte.com/cas/efa01d524aaf713ece9be29ef7e8f9779e993ae23a546cf81dc4c8966141dec6",
+      "token_usage": {
+        "input_tokens": 15531709,
+        "output_tokens": 134313,
+        "cache_read_tokens": 15314624,
+        "cache_creation_tokens": 0,
+        "total_cost": 0.0
+      }
+    }
+  }
+}
